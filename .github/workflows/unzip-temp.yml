@@ -1,0 +1,37 @@
+name: unzip-temp
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and replace
+        run: |
+          set -eux
+          ls -lh udg-full.zip
+          unzip -l udg-full.zip | head -n 50
+          mkdir -p /tmp/extract
+          unzip -q -o udg-full.zip -d /tmp/extract
+          find /tmp/extract -maxdepth 2 | head -n 50
+          if [ -f /tmp/extract/index.html ]; then SRC_INDEX=/tmp/extract/index.html; else SRC_INDEX=$(find /tmp/extract -maxdepth 2 -name index.html | head -n 1); fi
+          if [ -d /tmp/extract/assets ]; then SRC_ASSETS=/tmp/extract/assets; else SRC_ASSETS=$(find /tmp/extract -maxdepth 2 -type d -name assets | head -n 1); fi
+          echo "SRC_INDEX=$SRC_INDEX"
+          echo "SRC_ASSETS=$SRC_ASSETS"
+          test -n "$SRC_INDEX"
+          test -n "$SRC_ASSETS"
+          cp "$SRC_INDEX" ./index.html
+          rm -rf ./assets ./img
+          cp -r "$SRC_ASSETS" ./assets
+          COUNT=$(find ./assets -type f | wc -l)
+          echo "assets file count: $COUNT"
+          if [ "$COUNT" -ne 374 ]; then echo "::error::assets count $COUNT != 374"; exit 1; fi
+          rm -f udg-full.zip
+          rm -f .github/workflows/unzip-temp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short | head -n 80
+          git commit -m "Replace index.html, add assets (374 files), remove img"
+          git push origin HEAD:main
