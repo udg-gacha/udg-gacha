@@ -1,0 +1,29 @@
+name: unzip-udg
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and replace
+        run: |
+          set -e
+          rm -rf /tmp/udg-extract && mkdir -p /tmp/udg-extract
+          unzip -o udg-github2.zip -d /tmp/udg-extract
+          find /tmp/udg-extract -maxdepth 3 -print | head -n 200
+          if [ -f /tmp/udg-extract/index.html ]; then SRC=/tmp/udg-extract; else SRC=$(dirname "$(find /tmp/udg-extract -name index.html | head -n 1)"); fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          test -f "$SRC/index.html"
+          cp "$SRC/index.html" ./index.html
+          if [ -d "$SRC/img" ]; then rm -rf ./img && cp -r "$SRC/img" ./img; else IMG=$(find /tmp/udg-extract -type d -name img | head -n 1); if [ -n "$IMG" ]; then rm -rf ./img && cp -r "$IMG" ./img; fi; fi
+          ls -la img | head -n 100
+          rm -f udg-github2.zip .github/workflows/unzip-udg.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Replace index.html and img (fix flow images)"
+          git push
