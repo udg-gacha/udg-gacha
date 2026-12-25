@@ -2069,9 +2069,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       corner.textContent = "34.05°N 118.24°W — AFTER DARK"; document.body.appendChild(corner);
       var cornerR = document.createElement("div"); cornerR.id = "udg-corner-r"; cornerR.setAttribute("aria-hidden", "true");
       cornerR.textContent = "UDG GACHA · EST. 2026"; document.body.appendChild(cornerR);
+      var progressQueued = false;
       document.addEventListener("scroll", function () {
-        var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
-        document.getElementById("udg-progress").style.width = (max > 40 ? Math.min(100, h.scrollTop / max * 100) : 0) + "%";
+        if (progressQueued) return; progressQueued = true;
+        requestAnimationFrame(function () {
+          progressQueued = false;
+          var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+          var bar = document.getElementById("udg-progress");
+          if (bar) bar.style.width = (max > 40 ? Math.min(100, h.scrollTop / max * 100) : 0) + "%";
+        });
       }, { passive: true });
 
       /* ---------- 房间色调 ---------- */
@@ -2105,6 +2111,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             accent: i % 4 === 0, gold: i % 9 === 0, alpha: 0.48 + Math.random() * 0.42
           });
         }
+        var spriteCache = {};
+        function glowSprite(color) {
+          if (spriteCache[color]) return spriteCache[color];
+          var c2 = document.createElement("canvas"); c2.width = c2.height = 32;
+          var g2 = c2.getContext("2d"), gr = g2.createRadialGradient(16, 16, 0, 16, 16, 16);
+          gr.addColorStop(0, color); gr.addColorStop(0.35, color); gr.addColorStop(1, "rgba(0,0,0,0)");
+          g2.fillStyle = gr; g2.fillRect(0, 0, 32, 32);
+          spriteCache[color] = c2; return c2;
+        }
         function draw(t) {
           g.clearRect(0, 0, w, h);
           var accent = (ROOMS[room] && ROOMS[room].c) || "#7d9bff", span = w + 48;
@@ -2113,15 +2128,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             var y = pt.y + Math.cos(t * pt.speed * 0.82 + pt.phase * 1.7) * 15;
             var twinkle = reduced ? 1 : 0.72 + 0.28 * Math.sin(t * 1.8 + pt.phase * 3.1);
             g.globalAlpha = pt.alpha * twinkle;
-            g.fillStyle = pt.gold ? "#f0d9a8" : pt.accent ? accent : "#eef1f7";
-            g.shadowColor = pt.gold ? "rgba(240,217,168,.85)" : pt.accent ? accent : "rgba(232,236,244,.8)";
-            g.shadowBlur = pt.gold ? 6 : pt.accent ? 3 : 0;
-            g.beginPath(); g.arc(x, y, pt.r, 0, 7); g.fill();
+            var spr = glowSprite(pt.gold ? "#f0d9a8" : pt.accent ? accent : "#eef1f7");
+            var d = pt.r * (pt.gold ? 9 : pt.accent ? 7 : 5);
+            g.drawImage(spr, x - d / 2, y - d / 2, d, d);
           });
-          g.globalAlpha = 1; g.shadowBlur = 0;
+          g.globalAlpha = 1;
         }
         function resize() {
-          var dpr = Math.min(window.devicePixelRatio || 1, Math.min(window.innerWidth, window.innerHeight) < 700 ? 1.75 : 2);
+          var dpr = Math.min(window.devicePixelRatio || 1, Math.min(window.innerWidth, window.innerHeight) < 700 ? 1.25 : 1.5);
           w = window.innerWidth; h = window.innerHeight;
           c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
           g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2160,7 +2174,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           software = /swiftshader|llvmpipe|software/i.test(name);
         } catch (e) { /* 拿不到就按真机算 */ }
         if (software) { renderer.dispose(); canvas.remove(); staticScene(); return; }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.28;
         var scene = new THREE.Scene();
@@ -2203,18 +2217,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             "#include <begin_vertex>\n" +
             "transformed += normal * udgWave(normalize(position), uTime) * uAmp;");
         };
-        var seg = mobile ? 72 : 128;
+        var seg = mobile ? 64 : 96;
         var orb = new THREE.Mesh(new THREE.SphereGeometry(2.05, seg, seg), chrome);
         club.add(orb);
 
         /* 轨道环：铬环 + 电光蓝细环 + 玻璃环 */
-        var ringChrome = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.045, 24, 220),
+        var ringChrome = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.045, 18, 160),
           new THREE.MeshPhysicalMaterial({ color: 0xc8ccd4, metalness: 1, roughness: 0.18, envMapIntensity: 1.2 }));
         ringChrome.rotation.set(1.18, 0.2, -0.34); club.add(ringChrome);
         var glowMat = new THREE.MeshBasicMaterial({ color: 0x7d9bff, transparent: true, opacity: 0.9 });
-        var ringGlow = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.014, 12, 220), glowMat);
+        var ringGlow = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.014, 10, 160), glowMat);
         ringGlow.rotation.set(1.32, -0.14, 0.22); club.add(ringGlow);
-        var ringGlass = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.09, 24, 200),
+        var ringGlass = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.09, 18, 144),
           new THREE.MeshPhysicalMaterial({ color: 0x9db8ff, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.20,
             envMapIntensity: 1.6, depthWrite: false }));
         ringGlass.rotation.set(0.6, 0.7, 0.9); ringGlass.renderOrder = 2; club.add(ringGlass);
@@ -2222,7 +2236,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         /* 卫星小铬球 */
         var moons = [];
         [[0.30, 4.1, 0.5], [0.17, 4.7, 2.4], [0.12, 3.6, 4.4]].forEach(function (m) {
-          var s = new THREE.Mesh(new THREE.SphereGeometry(m[0], 40, 40),
+          var s = new THREE.Mesh(new THREE.SphereGeometry(m[0], 28, 28),
             new THREE.MeshPhysicalMaterial({ color: 0xe8ecf4, metalness: 1, roughness: 0.1, envMapIntensity: 1.3 }));
           s.userData = { r: m[1], a: m[2] }; club.add(s); moons.push(s);
         });
@@ -2345,22 +2359,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         }
         layout(); window.addEventListener("resize", layout);
 
-        var tStart = performance.now(), tPrev = tStart, running = true, slowFrames = 0, downgraded = false;
+        var tStart = performance.now(), tPrev = tStart, running = true, slowFrames = 0, downgraded = 0, lastRender = 0;
         var ang = { orb: 0, chrome: -0.34, glow: 0.22, glass: 0.7, far: 0, near: 0, beat: 0 };
         document.addEventListener("visibilitychange", function () { running = !document.hidden; if (running) loop(); });
         function loop() {
           if (!running) return;
           requestAnimationFrame(loop);
           var nowMs = performance.now(), dt = Math.min((nowMs - tPrev) / 1000, 0.05), t = (nowMs - tStart) / 1000; tPrev = nowMs;
-          /* 真卡只降像素比和远景数量，粒子流场永远不整层消失 */
-          if (!downgraded && dt > 0.04 && t > 2) {
-            if (++slowFrames > 120) {
-              downgraded = true;
-              renderer.setPixelRatio(mobile ? 1.25 : 1.4);
-              dustFar.geometry.setDrawRange(0, Math.floor(dustFar.geometry.attributes.position.count * 0.58));
-              layout();
+          /* 真卡先降像素比和远景数量，还卡再把环境场景降到 30fps，
+             粒子流场永远不整层消失，慢速漂移 30fps 肉眼无差。 */
+          if (downgraded < 2 && dt > 0.034 && t > 1.5) {
+            if (++slowFrames > 45) {
+              slowFrames = 0; downgraded++;
+              if (downgraded === 1) {
+                renderer.setPixelRatio(mobile ? 1 : 1.25);
+                dustFar.geometry.setDrawRange(0, Math.floor(dustFar.geometry.attributes.position.count * 0.58));
+                layout();
+              }
             }
           } else if (slowFrames > 0) slowFrames--;
+          if (downgraded >= 2 && nowMs - lastRender < 33) return;
+          lastRender = nowMs;
           /* 场景参数缓动：色调、流速、节拍、粒子密度感一起慢慢换房间 */
           Object.keys(sceneCur).forEach(function (k) { sceneCur[k] += (sceneTgt[k] - sceneCur[k]) * Math.min(1, dt * 1.15); });
           ang.beat += dt * sceneCur.bpm / 60;
@@ -2441,12 +2460,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       /* ---------- 三层视差 + 卡片 3D 倾斜 ---------- */
       if (!reduced) {
+        var pointerQueued = false, pointerX = 0, pointerY = 0;
         document.addEventListener("pointermove", function (e) {
-          var x = e.clientX / window.innerWidth * 2 - 1, y = e.clientY / window.innerHeight * 2 - 1;
-          var r = document.documentElement.style;
-          r.setProperty("--px", x.toFixed(3)); r.setProperty("--py", y.toFixed(3));
-          r.setProperty("--rx", (x * 9).toFixed(2)); r.setProperty("--ry", (-y * 7).toFixed(2));
-          if (window.__udgGL) window.__udgGL.look(x, y);
+          pointerX = e.clientX / window.innerWidth * 2 - 1;
+          pointerY = e.clientY / window.innerHeight * 2 - 1;
+          if (pointerQueued) return; pointerQueued = true;
+          requestAnimationFrame(function () {
+            pointerQueued = false;
+            var r = document.documentElement.style;
+            r.setProperty("--px", pointerX.toFixed(3)); r.setProperty("--py", pointerY.toFixed(3));
+            r.setProperty("--rx", (pointerX * 9).toFixed(2)); r.setProperty("--ry", (-pointerY * 7).toFixed(2));
+            if (window.__udgGL) window.__udgGL.look(pointerX, pointerY);
+          });
         }, { passive: true });
       }
 
@@ -2526,11 +2551,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (cards && !cards.querySelector(".udg-ghost-card")) {
           var floor = document.createElement("div"); floor.className = "udg-hero-floor"; floor.setAttribute("aria-hidden", "true");
           cards.appendChild(floor);
-          [["udg-ghost-l", "assets/cards/ecco2k-echo.jpg", "07 · COLD GLASS"],
-           ["udg-ghost-r", "assets/cards/zorza.jpg", "02 · NEON STATIC"]].forEach(function (g) {
+          [["udg-ghost-l", "assets/cards-md/ecco2k-echo.jpg", "07 · COLD GLASS"],
+           ["udg-ghost-r", "assets/cards-md/zorza.jpg", "02 · NEON STATIC"]].forEach(function (g) {
             var f = document.createElement("figure");
             f.className = "udg-ghost-card " + g[0]; f.setAttribute("aria-hidden", "true");
-            var img = document.createElement("img"); img.src = g[1]; img.alt = "";
+            var img = document.createElement("img"); img.loading = "lazy"; img.decoding = "async";
+            try { img.fetchPriority = "low"; } catch (e) {}
+            img.src = g[1]; img.alt = "";
             var cap = document.createElement("figcaption"); cap.textContent = g[2];
             f.appendChild(img); f.appendChild(cap); cards.appendChild(f);
           });
@@ -2715,14 +2742,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var done = function () { initGL(); if (window.__udgGL) window.__udgGL.setRoom(ROOMS[room].c); };
         if (window.THREE) { done(); return; }
         var cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
-        if (reduced || cores <= 2 || mem <= 2) { done(); return; }
+        var conn = navigator.connection || {};
+        if (reduced || cores <= 2 || mem <= 2 || conn.saveData || /(^|-)[23]g$/.test(conn.effectiveType || "")) { done(); return; }
         var sc = document.createElement("script");
         sc.src = "assets/three.min.js"; sc.async = true; sc.fetchPriority = "low";
         sc.onload = done; sc.onerror = done;
         document.head.appendChild(sc);
       }
-      if (window.requestIdleCallback) requestIdleCallback(bootGL, { timeout: 2600 });
-      else setTimeout(bootGL, 1200);
+      if (window.requestIdleCallback) requestIdleCallback(bootGL, { timeout: 4500 });
+      else setTimeout(bootGL, 1800);
       setRoom("random");
       new MutationObserver(schedule).observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
       new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
@@ -3507,7 +3535,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         /* 首屏只让主卡抢带宽：±2 的远卡压暗又小，用 480 中图；
            主卡高优先、侧卡低优先，进度先走完主画面。 */
         var img = el.querySelector("img"),
-          src = "assets/" + (Math.abs(slot.offset) >= 2 ? "cards-md/" : "cards/") + card.slug + ".jpg";
+          src = "assets/" + (slot.offset === 0 || slot.offset === 1 ? "cards/" : "cards-md/") + card.slug + ".jpg";
         img.decoding = "async";
         img.fetchPriority = slot.offset === 0 ? "high" : "low";
         if (img.getAttribute("src") !== src) {
@@ -3593,7 +3621,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!hidden.length) return;
         var card = hidden[Math.floor(Math.random() * hidden.length)];
         var el = stage.querySelector(".udg-flow-flash");
-        el.querySelector("img").src = "assets/cards/" + card.slug + ".jpg";
+        el.querySelector("img").src = "assets/cards-md/" + card.slug + ".jpg";
         el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
       }
       /* ---------- 金尘换卡：一比一移植个人版 StageShards ----------
@@ -9132,7 +9160,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
              旧版只挂 data-src 靠延后点亮脚本赋 src，那层一旦没跑通
              （托管拆分上传、脚本被拦、观察器没触发），整条卡带就是黑的。 */
           return '<img class="' + cls + '" style="--j:' + (j % seq.length) +
-            '" src="assets/cards-md/' + esc(d.slug) + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
+            '" src="assets/cards-sm/' + esc(d.slug) + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
         }).join("");
         return '<span class="sync-door-flow" aria-hidden="true"><span class="sync-door-track">' + imgs + "</span>" +
           (kind === "shadows" ? '<span class="sync-door-sweep"></span>' : "") + "</span>";
@@ -9231,26 +9259,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
 
       /* ---------- 静止巡游：3 秒没人碰，舞台自己偏转光影 ---------- */
-      var lastPointer = performance.now(), tourRaf = 0, lastTourWrite = 0;
+      var lastPointer = performance.now(), tourHero = null;
       document.addEventListener("pointermove", function () { lastPointer = performance.now(); }, { passive: true });
-      function tour(now) {
-        tourRaf = requestAnimationFrame(tour);
-        var hero = document.querySelector("main.udg-home .udg-hero");
-        if (!hero || reduced || document.hidden) return;
-        var idle = now - lastPointer;
+      function tour() {
+        if (reduced || document.hidden || document.body.dataset.screen !== "home") return;
+        var now = performance.now(), idle = now - lastPointer;
+        if (idle < 3000 && !tourHero) return;
+        if (!tourHero || !document.body.contains(tourHero))
+          tourHero = document.querySelector("main.udg-home .udg-hero");
+        var hero = tourHero;
+        if (!hero) return;
         if (idle < 3000) {
           if (hero.style.getPropertyValue("--sync-px")) {
             hero.style.setProperty("--sync-px", "0"); hero.style.setProperty("--sync-py", "0");
           }
           return;
         }
-        if (now - lastTourWrite < 66) return;
-        lastTourWrite = now;
         var amp = Math.min(1, (idle - 3000) / 2600), t = now / 1000;
         hero.style.setProperty("--sync-px", String(Math.sin(t * .5) * .52 * amp));
         hero.style.setProperty("--sync-py", String(Math.cos(t * .37) * .3 * amp));
       }
-      if (!reduced) tourRaf = requestAnimationFrame(tour);
+      if (!reduced) setInterval(tour, 80);
 
       function syncHeader(main, a, owned) {
         var header = main.querySelector(":scope > div:first-child");
@@ -9539,10 +9568,6 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         { childList: true, subtree: true });
       new MutationObserver(queue).observe(document.documentElement,
         { attributes: true, attributeFilter: ["lang"] });
-      setInterval(function () {
-        var hero = document.querySelector("main.udg-home .udg-hero");
-        if (hero) watchCenter(hero);
-      }, 350);
       prepare();
     })();
     </script>
@@ -10157,7 +10182,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             }
             return;
           }
-          if (src.indexOf("assets/cards-md/") >= 0) {
+          if (src.indexOf("assets/cards-sm/") >= 0) {
+            img.dataset.udgFallback = "1";
+            img.src = src.replace("assets/cards-sm/", "assets/cards-md/");
+          } else if (src.indexOf("assets/cards-md/") >= 0) {
             img.dataset.udgFallback = "1";
             img.src = src.replace("assets/cards-md/", "assets/cards/");
           } else if (src.indexOf("assets/cards/") >= 0) {
@@ -11525,7 +11553,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (!window.caches || !window.fetch) return;
           var conn = navigator.connection || {};
           if (conn.saveData) return;
-          var slow = /(^|-)[23]g$/.test(conn.effectiveType || "");
+          var slow = /(^|-)[23]g$/.test(conn.effectiveType || "") ||
+            (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5);
           var core = [
             "assets/manifest.webmanifest", "assets/icons/icon-192.png",
             "assets/icons/icon-512.png", "assets/icons/maskable-512.png",
@@ -11537,34 +11566,41 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           ];
           var list = slow ? core : core.concat(
             CARD_THUMBS.map(function (n) { return "assets/cards-md/" + n; }),
-            ["assets/three.min.js"]);
+            window.THREE ? [] : ["assets/three.min.js"]);
           caches.open("udg-gacha-v2").then(function (cache) {
-            var i = 0, done = 0;
+            var i = 0, done = 0, lastTouch = 0;
+            ["pointerdown", "keydown", "wheel", "touchmove"].forEach(function (ev) {
+              document.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true });
+            });
             window.__udgCacheTotal = list.length;
             function next() {
               if (i >= list.length) { window.__udgCacheCount = done; return; }
-              /* 手机性能修复：预热永远给前台让路。页面不在首页
-                 （撕包/揭晓/收藏册正加载卡图）就暂停，不抢带宽。 */
+              /* 预热永远给前台让路：不在首页、刚操作过、页面隐藏
+                 都暂停；逐个滴灌不连发，首屏和抽卡永远优先。 */
               if (document.visibilityState !== "visible" ||
+                  Date.now() - lastTouch < 2500 ||
                   (document.body.dataset.screen && document.body.dataset.screen !== "home")) {
-                setTimeout(next, 4000); return;
+                setTimeout(next, 3000); return;
               }
               var url = list[i++];
               cache.match(url).then(function (hit) {
-                if (hit) { done++; window.__udgCacheCount = done; next(); return; }
+                if (hit) { done++; window.__udgCacheCount = done; setTimeout(next, 30); return; }
                 return fetch(url, { credentials: "same-origin", priority: "low" }).then(function (res) {
                   if (res && res.ok) return cache.put(url, res.clone()).then(function () { return res; });
                   return res;
-                }).then(function () { done++; window.__udgCacheCount = done; next(); })
-                  .catch(function () { next(); });
-              }).catch(function () { next(); });
+                }).then(function () { done++; window.__udgCacheCount = done; setTimeout(next, 160); })
+                  .catch(function () { setTimeout(next, 600); });
+              }).catch(function () { setTimeout(next, 600); });
             }
             next();
           }).catch(function () {});
         }
         function scheduleWarm() {
-          if (window.requestIdleCallback) requestIdleCallback(warmCache, { timeout: 20000 });
-          else setTimeout(warmCache, 12000);
+          /* 开屏先让给主卡和入口：load 后再等 15 秒、空闲时才预热。 */
+          setTimeout(function () {
+            if (window.requestIdleCallback) requestIdleCallback(warmCache, { timeout: 30000 });
+            else warmCache();
+          }, 15000);
         }
         if (document.readyState === "complete") scheduleWarm();
         else window.addEventListener("load", scheduleWarm);
@@ -13722,7 +13758,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       var conn = { status: "connecting", presence: null, code: null };
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
-      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false;
+      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, relayUseGet = false, everOnline = false;
       var started = false;
 
       function tasteReady() { return !!(taste && taste.favorites && taste.favorites.length === 5 && taste.styles && taste.styles.length >= 1 && taste.ageConfirmed); }
@@ -13770,9 +13806,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         sock.onclose = function () {
           if (ws === sock) ws = null;
           clearInterval(pingTimer); clearTimeout(welcomeTimer);
-          var wasOnline = wsWelcomed; wsWelcomed = false;
-          conn.status = "offline"; conn.presence = null; conn.code = null; render();
-          if (wasOnline) onDisconnected();
+          wsWelcomed = false;
+          /* 长连接断开先切中转：保留最后人数，状态只短暂显示连接中，
+             中转接上就恢复真人实时，不再长期挂已断开和横线。 */
+          if (conn.status === "online") conn.status = "connecting";
+          render();
           switchToRelay();
         };
         sock.onerror = function () { try { sock.close(); } catch (e) {} };
@@ -13801,14 +13839,32 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!relayMode || relayPolling || !relaySession) return;
         relayPolling = true;
         var commands = relayQueue.splice(0, 20);
-        fetch(RELAY_URL, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: relaySession, commands: commands })
-        }).then(function (r) { return r.json(); }).then(function (data) {
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        var abortTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 6000) : null;
+        var req;
+        var sensitive = commands.some(function (c) {
+          return ["message", "song_card", "report", "block"].indexOf(c.type) >= 0;
+        });
+        if (relayUseGet && !sensitive) {
+          /* POST 被预检挡住时换 GET 中转（后端同协议）保人数与排队；
+             聊天/歌卡/举报类命令永远只走 POST 正文，不进 URL。 */
+          var payload = btoa(unescape(encodeURIComponent(JSON.stringify(commands))))
+            .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+          req = fetch(RELAY_URL + "?session=" + encodeURIComponent(relaySession) + "&cmd=" + payload,
+            ctrl ? { signal: ctrl.signal } : undefined);
+        } else {
+          req = fetch(RELAY_URL, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: relaySession, commands: commands }),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+        }
+        req.then(function (r) { return r.json(); }).then(function (data) {
+          if (abortTimer) clearTimeout(abortTimer);
           if (!data || data.ok !== true) throw new Error("relay");
           relayFailures = 0;
           var wasOffline = conn.status !== "online";
-          conn.status = "online";
+          conn.status = "online"; everOnline = true;
           conn.presence = presenceOf(data) || conn.presence;
           if (typeof data.code === "string") conn.code = data.code;
           (data.events || []).forEach(function (ev) { if (ev && ev.type) handleEvent(ev); });
@@ -13819,14 +13875,17 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           render();
           scheduleRelay(relayQueue.length ? 60 : relayActive ? 1000 : 2500);
         }).catch(function () {
+          if (abortTimer) clearTimeout(abortTimer);
           relayPolling = false; relayFailures += 1;
-          var wasOnline = conn.status === "online";
-          conn.status = "offline"; conn.presence = null; conn.code = null;
+          relayUseGet = !relayUseGet;
+          /* 保留最后真实人数：短暂失败只显示连接中，
+             连错 3 次才显示已断开；聊天不因一次抖动被判结束。 */
+          conn.status = relayFailures >= 3 ? "offline" : "connecting";
           var keep = commands.filter(function (c) { return ["profile", "join_queue", "leave_queue", "end_chat", "block", "report"].indexOf(c.type) >= 0; });
           relayQueue.unshift.apply(relayQueue, keep);
-          if (wasOnline) onDisconnected();
+          if (relayFailures === 3 && everOnline) onDisconnected();
           render();
-          scheduleRelay(Math.min(8000, 1500 * relayFailures));
+          scheduleRelay(Math.min(8000, 1200 * relayFailures));
         });
       }
       function presenceOf(m) {
@@ -13883,7 +13942,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       function handleEvent(ev) {
         if (ev.type === "welcome") {
           wsWelcomed = true; clearTimeout(welcomeTimer);
-          conn.status = "online"; conn.code = ev.code || conn.code;
+          conn.status = "online"; everOnline = true; conn.code = ev.code || conn.code;
           conn.presence = presenceOf(ev) || conn.presence;
           if (!relayMode) { var p = profileCmd(); if (p) send(p); if (view === "searching" && matchKindSearching()) send({ type: "join_queue", mode: mode }); }
         } else if (ev.type === "presence" || ev.type === "pong" || ev.type === "queued") {
@@ -14774,7 +14833,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var start = seed % faces.length;
         var ordered = faces.slice(start).concat(faces.slice(0, start));
         var imgs = ordered.concat(ordered).map(function (card) {
-          return '<img src="' + imgOf(card) + '" alt="" loading="eager" decoding="async" draggable="false">';
+          return '<img src="assets/cards-sm/' + card.slug + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
         }).join("");
         return '<span class="res-entry-strip" aria-hidden="true"><span class="res-entry-strip-track">' + imgs + "</span></span>";
       }
@@ -14817,15 +14876,38 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           var title = variant === "summary" ? c.entrySummaryTitle : c.entryTitle;
           var sub = tasteReady() ? c.entrySubReady : c.entrySubNew;
           var p = conn.presence;
-          btn.setAttribute("aria-label", title + " — " + sub + " · " + c.liveOnline + " " +
+          var aria = title + " — " + sub + " · " + c.liveOnline + " " +
             (p ? p.online : "—") + " · " + c.liveMatching + " " +
-            (p ? p.queueSame + p.queueRandom : "—") + " · " + connLabel(c));
-          var html = entryHtml(variant);
-          if (btn.dataset.resHtml !== html) {
-            btn.dataset.resHtml = html;
-            btn.innerHTML = html;
-            animateNums(btn);
+            (p ? p.queueSame + p.queueRandom : "—") + " · " + connLabel(c);
+          if (btn.getAttribute("aria-label") !== aria) btn.setAttribute("aria-label", aria);
+          /* 结构不变时只原地更新人数与状态徽章：流动封面带不重建、
+             动画不重启、36 张小图不重新解码，人数跳动不再卡一下。 */
+          var struct = [variant, lang(), tasteReady() ? 1 : 0, todayStr()].join("|");
+          var line = btn.querySelector(".res-entry-live-line");
+          if (btn.dataset.resStruct === struct && line) {
+            var online = p ? p.online : null;
+            var matching = p ? p.queueSame + p.queueRandom : null;
+            var liveSig = [online, matching, conn.status, lang()].join("|");
+            if (btn.dataset.resLive !== liveSig) {
+              btn.dataset.resLive = liveSig;
+              line.innerHTML = liveDot(conn.status !== "online") +
+                "<span>" + c.liveOnline + " " + numHtml("entry-online", online) + " · " + c.liveMatching + " " +
+                numHtml("entry-matching", matching) + "</span>";
+              animateNums(line);
+            }
+            var badge = btn.querySelector(".res-conn-badge");
+            if (badge) {
+              var badgeCls = "res-demo-badge res-conn-badge is-" + conn.status;
+              if (badge.className !== badgeCls) badge.className = badgeCls;
+              var badgeText = connLabel(c);
+              if (badge.textContent !== badgeText) badge.textContent = badgeText;
+            }
+            return;
           }
+          btn.dataset.resStruct = struct;
+          btn.dataset.resLive = "";
+          btn.innerHTML = entryHtml(variant);
+          animateNums(btn);
         });
         var albumBtn = document.querySelector("[data-res-album-entry]");
         if (albumBtn) {
@@ -15366,6 +15448,45 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
       else init();
+    })();
+    </script>
+
+    <!-- 性能层（2026-12-25 卡顿修复）：画质/特效/入口不变，只降每帧成本。
+         大玻璃面模糊半径封顶（深色面板 11px 与 18px 肉眼无差，动画背景上
+         每帧重绘便宜近半）；离屏的四门与封面动画暂停，滚回来自动续。 -->
+    <style>
+      @media (min-width:641px){
+        .udg-doors button,.udg-room,.udg-daily,.udg-explore,.udg-app-banner,
+        .res-entry,.res-presence,.res-taste,.res-dual-btn,.res-searching,
+        .res-card,.res-chat-list,.res-chat-input.is-sticky{
+          -webkit-backdrop-filter:blur(11px) saturate(1.25)!important;
+          backdrop-filter:blur(11px) saturate(1.25)!important;
+        }
+      }
+      @media (max-width:640px){
+        .res-entry,.res-presence,.res-taste,.res-dual-btn,.res-searching,
+        .res-card,.res-chat-list,.res-chat-input.is-sticky,.res-sticky-cta{
+          -webkit-backdrop-filter:blur(7px) saturate(1.2)!important;
+          backdrop-filter:blur(7px) saturate(1.2)!important;
+        }
+      }
+      .res-entry-strip-track{will-change:transform}
+      .udg-off,.udg-off *{animation-play-state:paused!important}
+    </style>
+    <script>
+    (function () {
+      "use strict";
+      if (!("IntersectionObserver" in window)) return;
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { e.target.classList.toggle("udg-off", !e.isIntersecting); });
+      }, { rootMargin: "90px 0px" });
+      function scan() {
+        document.querySelectorAll(".sync-door,.udg-hero").forEach(function (el) {
+          if (!el.dataset.perfWatched) { el.dataset.perfWatched = "1"; io.observe(el); }
+        });
+      }
+      scan();
+      setInterval(scan, 2000);
     })();
     </script>
 </body>
