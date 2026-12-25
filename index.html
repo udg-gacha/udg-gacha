@@ -9262,7 +9262,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var lastPointer = performance.now(), tourHero = null;
       document.addEventListener("pointermove", function () { lastPointer = performance.now(); }, { passive: true });
       function tour() {
-        if (reduced || document.hidden || document.body.dataset.screen !== "home") return;
+        if (reduced || document.hidden || document.body.dataset.screen !== "home" || document.body.classList.contains("udg-live-open")) return;
         var now = performance.now(), idle = now - lastPointer;
         if (idle < 3000 && !tourHero) return;
         if (!tourHero || !document.body.contains(tourHero))
@@ -13785,6 +13785,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         document.addEventListener("visibilitychange", function () {
           if (document.visibilityState !== "visible") return;
           if (relayMode) scheduleRelay(0); else if (!ws) connectWs();
+          if (renderDirty) { renderDirty = false; render(); }
         });
         connectWs();
       }
@@ -13867,13 +13868,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           conn.status = "online"; everOnline = true;
           conn.presence = presenceOf(data) || conn.presence;
           if (typeof data.code === "string") conn.code = data.code;
-          (data.events || []).forEach(function (ev) { if (ev && ev.type) handleEvent(ev); });
+          renderBatch += 1;
+          try { (data.events || []).forEach(function (ev) { if (ev && ev.type) handleEvent(ev); }); }
+          finally { renderBatch -= 1; }
           relayPolling = false;
           if (wasOffline && view === "searching" && matchKindSearching() && !commands.some(function (c) { return c.type === "join_queue"; })) {
             relayQueue.push({ type: "join_queue", mode: mode });
           }
           render();
-          scheduleRelay(relayQueue.length ? 60 : relayActive ? 1000 : 2500);
+          scheduleRelay(relayQueue.length ? 60 : document.hidden ? 2500 : relayActive ? 1000 : 2500);
         }).catch(function () {
           if (abortTimer) clearTimeout(abortTimer);
           relayPolling = false; relayFailures += 1;
@@ -13955,7 +13958,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         } else if (ev.type === "song_card") {
           if (liveChat) { chatLog.push({ from: "them", song: ev.card }); typingUntil = 0; }
         } else if (ev.type === "typing") {
-          if (liveChat) { typingUntil = Date.now() + 3000; setTimeout(render, 3100); }
+          if (liveChat) { typingUntil = Date.now() + 3000; clearTimeout(typingTimer); typingTimer = setTimeout(render, 3100); }
         } else if (ev.type === "chat_ended") {
           relayActive = false;
           if (ev.reason === "self") { /* 自己结束的，本地已处理 */ }
@@ -14147,7 +14150,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       /* ---------- 界面小件（与个人版同结构） ---------- */
       var wrapEl, colEl, toastEl, toastTimer = null;
-      var lastHtml = "", lastNums = {};
+      var lastHtml = "", lastNums = {}, lastView = "", prevChatLen = 0, prevTyping = false;
+      var renderBatch = 0, renderDirty = false, typingTimer = null;
       function toast(msg) {
         if (!toastEl) return;
         toastEl.textContent = msg; toastEl.classList.add("is-show");
@@ -14953,17 +14957,101 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         watchFx(document.body);
       }
 
-      /* ---------- 渲染 ---------- */
+      /* ---------- 渲染（增量拼贴，治聊天页每秒刷新卡顿） ----------
+         根因：中转聊天 1 秒一轮询、长连接 presence 推送都会调 render；
+         旧版只要输入框聚焦就绕过「无变化不渲染」，每轮把整页 innerHTML
+         重建——本命卡/歌卡/选歌卡十几张图重新解码、入场动画重播、
+         输入框被销毁重建再抢焦点、滚动被拽到聊天末尾，看着就是
+         「刷新一下卡一下」。现在：无变化直接返回（聚焦也一样）；
+         同一视图只做节点复用拼贴——新消息只追加气泡、在线/typing
+         只改那行小字、图片节点原地保留不重载、输入框与滚动不动；
+         只有切视图才整页重建，揭晓/进聊天等仪式动画照旧完整播放。 */
+      function morphKey(node) {
+        if (!node || node.nodeType !== 1) return null;
+        var d = node.dataset || {};
+        if (d.role) return "role:" + d.role;
+        if (d.act) return "act:" + d.act + ":" + (d.name || d.mode || d.pool || d.cat || d.code || "");
+        return node.className ? node.nodeName + "." + node.className : null;
+      }
+      function morphNode(oldNode, newNode) {
+        if (oldNode.nodeType !== newNode.nodeType || oldNode.nodeName !== newNode.nodeName) {
+          oldNode.parentNode.replaceChild(newNode, oldNode);
+          return newNode;
+        }
+        if (oldNode.nodeType === 3 || oldNode.nodeType === 8) {
+          if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
+          return oldNode;
+        }
+        if (oldNode.nodeType !== 1) return oldNode;
+        var focused = document.activeElement === oldNode;
+        var i, attr;
+        for (i = oldNode.attributes.length - 1; i >= 0; i--) {
+          attr = oldNode.attributes[i];
+          if (attr.name === "data-fx-watched" || attr.name === "data-perf-watched" || attr.name === "data-err-watched") continue;
+          if (focused && attr.name === "value") continue;
+          if (!newNode.hasAttribute(attr.name)) oldNode.removeAttribute(attr.name);
+        }
+        for (i = 0; i < newNode.attributes.length; i++) {
+          attr = newNode.attributes[i];
+          if (focused && attr.name === "value") continue;
+          if (oldNode.getAttribute(attr.name) !== attr.value) oldNode.setAttribute(attr.name, attr.value);
+        }
+        morphChildren(oldNode, newNode);
+        return oldNode;
+      }
+      function morphChildren(oldParent, newParent) {
+        var oldKids = Array.prototype.slice.call(oldParent.childNodes);
+        var newKids = Array.prototype.slice.call(newParent.childNodes);
+        function keyCounts(kids) {
+          var counts = {};
+          kids.forEach(function (k) { var key = morphKey(k); if (key) counts[key] = (counts[key] || 0) + 1; });
+          return counts;
+        }
+        var oldCounts = keyCounts(oldKids), newCounts = keyCounts(newKids);
+        var oldByKey = {}, newUnique = {};
+        oldKids.forEach(function (k) {
+          var key = morphKey(k);
+          if (key && oldCounts[key] === 1 && newCounts[key] === 1) oldByKey[key] = k;
+        });
+        newKids.forEach(function (k) {
+          var key = morphKey(k);
+          if (key && newCounts[key] === 1 && oldCounts[key] === 1) newUnique[key] = 1;
+        });
+        var used = [];
+        var cursor = oldParent.firstChild;
+        newKids.forEach(function (newKid, idx) {
+          var key = morphKey(newKid);
+          var cand = (key && oldByKey[key] && used.indexOf(oldByKey[key]) < 0) ? oldByKey[key] : null;
+          if (!cand) {
+            var pos = oldKids[idx];
+            var posKey = pos ? morphKey(pos) : null;
+            if (pos && used.indexOf(pos) < 0 && !(posKey && newUnique[posKey])) cand = pos;
+          }
+          var result;
+          if (cand) {
+            used.push(cand);
+            if (cand !== cursor) oldParent.insertBefore(cand, cursor);
+            result = morphNode(cand, newKid);
+          } else {
+            oldParent.insertBefore(newKid, cursor);
+            result = newKid;
+          }
+          cursor = result.nextSibling;
+        });
+        oldKids.forEach(function (k) {
+          if (used.indexOf(k) < 0 && k.parentNode === oldParent) oldParent.removeChild(k);
+        });
+      }
       function render() {
-        refreshEntries();
-        if (!wrapEl || !wrapEl.classList.contains("is-open")) return;
+        if (renderBatch > 0) { renderDirty = true; return; }
+        var wrapOpen = !!(wrapEl && wrapEl.classList.contains("is-open"));
+        /* 专区打开时首页横条在不透明层下面：人数更新等关掉再刷，
+           不为看不见的流动带每秒做 DOM 活。 */
+        if (!wrapOpen) refreshEntries();
+        if (!wrapOpen) return;
+        if (document.hidden) { renderDirty = true; return; }
+        renderDirty = false;
         var c = C();
-        var active = document.activeElement;
-        var keepRole = active && active.dataset &&
-          (active.dataset.role === "chat-input" || active.dataset.role === "search" ||
-           active.dataset.role === "invite" || active.dataset.role === "chain-search")
-          ? active.dataset.role : null;
-        var keepVal = keepRole ? active.value : null;
         var body = view === "setup" ? setupHtml(c)
           : view === "card" && taste ? cardHtml(c)
           : view === "searching" ? searchingHtml(c)
@@ -14977,33 +15065,50 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           : view === "rules" ? rulesHtml(c)
           : homeHtml(c);
         var html = topBarHtml(c) + body;
-        if (html === lastHtml && !keepRole) return;
+        if (html === lastHtml) return;
+        var fullRebuild = view !== lastView || !colEl.firstChild;
+        var nearBottom = wrapEl.scrollHeight - wrapEl.scrollTop - wrapEl.clientHeight < 280;
+        var typingNow = view === "chat" && Date.now() < typingUntil;
+        var grew = view === "chat" && chatLog.length > prevChatLen;
+        var lastMine = grew && chatLog[chatLog.length - 1] && chatLog[chatLog.length - 1].from === "me";
         lastHtml = html;
-        colEl.innerHTML = html;
+        lastView = view;
+        if (fullRebuild) {
+          colEl.innerHTML = html;
+        } else {
+          var tpl = document.createElement("template");
+          tpl.innerHTML = html;
+          morphChildren(colEl, tpl.content);
+        }
         animateNums(colEl);
         watchFx(colEl);
         colEl.querySelectorAll(".res-artist img").forEach(function (img) {
+          if (img.dataset.errWatched) return;
+          img.dataset.errWatched = "1";
           img.addEventListener("error", function () {
             if (img.dataset.full && img.src.indexOf(img.dataset.full) < 0) img.src = img.dataset.full;
           }, { once: true });
         });
-        if (keepRole) {
-          var el = colEl.querySelector('[data-role="' + keepRole + '"]');
-          if (el) {
-            el.value = keepVal;
-            el.focus();
-            try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
-            if (keepRole === "chat-input") syncSendBtn();
-          }
-        }
         if (view === "chat") {
-          var end = colEl.querySelector('[data-role="chat-end"]');
-          if (end && chatLog.length) end.scrollIntoView({ block: "end" });
+          syncSendBtn();
+          /* 只在真有新消息（且人在底部附近或自己发的）时跟滚；
+             轮询/typing/状态变化不再拽滚动位置。 */
+          if (chatLog.length && (fullRebuild || (grew && (nearBottom || lastMine)) ||
+              (typingNow && !prevTyping && nearBottom))) {
+            var end = colEl.querySelector('[data-role="chat-end"]');
+            if (end) end.scrollIntoView({ block: "end" });
+          }
+          prevChatLen = chatLog.length;
+          prevTyping = typingNow;
+        } else {
+          prevChatLen = 0;
+          prevTyping = false;
         }
       }
       function openWrap() {
         ensureConnected();
         wrapEl.classList.add("is-open");
+        document.body.classList.add("udg-live-open");
         document.body.style.overflow = "hidden";
         lastHtml = ""; render(); scrollWrapTop();
       }
@@ -15014,8 +15119,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         }
         clearTimeout(replyTimer);
         wrapEl.classList.remove("is-open");
+        document.body.classList.remove("udg-live-open");
         document.body.style.overflow = "";
         view = "home"; match = null; connect = null; finalScore = null;
+        ensureEntries();
         render();
       }
       function goBack() {
@@ -15292,8 +15399,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         }
         else if (act === "end-again") endAndAgain();
         else if (act === "end-chat") settleChat();
-        else if (act === "toggle-picker") { showPicker = !showPicker; lastHtml = ""; render(); }
-        else if (act === "toggle-report") { showReport = !showReport; lastHtml = ""; render(); }
+        else if (act === "toggle-picker") {
+          showPicker = !showPicker; render();
+          if (showPicker) {
+            var chatInputEl = colEl.querySelector('[data-role="chat-input"]');
+            if (chatInputEl) chatInputEl.scrollIntoView({ block: "end" });
+          }
+        }
+        else if (act === "toggle-report") { showReport = !showReport; render(); }
         else if (act === "report") {
           if (match && match.kind === "live") {
             var excerpt = chatLog.filter(function (m) { return m.from === "them" && m.text; })
@@ -15434,7 +15547,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
         var queued = false;
         function queueEnsure() {
-          if (queued) return;
+          if (queued || (wrapEl && wrapEl.classList.contains("is-open"))) return;
           queued = true;
           requestAnimationFrame(function () { queued = false; ensureEntries(); });
         }
@@ -15472,6 +15585,12 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       .res-entry-strip-track{will-change:transform}
       .udg-off,.udg-off *{animation-play-state:paused!important}
+      /* 同频专区是不透明全屏层：打开时背后首页/四门/流动带的动画
+         全部暂停，不再隔着层抢帧；关掉自动续，样子不变。 */
+      body.udg-live-open>*:not(.udg-live-wrap):not(.udg-live-toast):not(.res-poster-sheet),
+      body.udg-live-open>*:not(.udg-live-wrap):not(.udg-live-toast):not(.res-poster-sheet) *{
+        animation-play-state:paused!important;
+      }
     </style>
     <script>
     (function () {
@@ -15481,6 +15600,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         entries.forEach(function (e) { e.target.classList.toggle("udg-off", !e.isIntersecting); });
       }, { rootMargin: "90px 0px" });
       function scan() {
+        if (document.body.classList.contains("udg-live-open")) return;
         document.querySelectorAll(".sync-door,.udg-hero").forEach(function (el) {
           if (!el.dataset.perfWatched) { el.dataset.perfWatched = "1"; io.observe(el); }
         });
