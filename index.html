@@ -13446,6 +13446,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         loading: "同频…",
         saveFailed: "名片没存上，再试一次。",
         packFailed: "匹配没成功，再试一次。",
+        notChatting: "这段聊天已经结束了。",
+        liveError: "真人池出了点问题，再试一次。",
+        msgSending: "发送中…", msgFailed: "没发出去 · 点这里重试",
+        msgBlocked: "被拦下了 · 点这里改一下再发",
+        newMessages: (n) => `${n} 条新消息 ↓`,
+        unread: (n) => `对方已经发了 ${n} 条，点进去看`,
+        removeBook: "移除", removedBook: "已从聊过的人里移除。",
+        queueTimeout: "排队太久了，先回去逛逛，人多再来配。",
+        badSong: "这首歌卡没发出去，换一首试试。",
       };
       var EN = {
         title: "同频", sub: "SAME FREQUENCY", tagline: "LISTEN · PULL · RESONATE",
@@ -13589,6 +13598,15 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         loading: "Tuning…",
         saveFailed: "The card didn't save — try again.",
         packFailed: "Matching didn't go through — try again.",
+        notChatting: "This chat has already ended.",
+        liveError: "Something hiccuped in the live pool — try again.",
+        msgSending: "Sending…", msgFailed: "Not sent · tap to retry",
+        msgBlocked: "Held back · tap to edit and resend",
+        newMessages: (n) => `${n} new ↓`,
+        unread: (n) => `They already sent ${n} — tap in to read`,
+        removeBook: "Remove", removedBook: "Removed from people you've met.",
+        queueTimeout: "That queue took too long — come back when more people are on.",
+        badSong: "That song card didn't go through — try another.",
       };
 
       var RAR = {
@@ -13611,7 +13629,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var RATE_OVERRIDE = { 45: 0.02, 159: 0.12, 164: 0.12, 131: 0.11, 130: 0.1, 106: 0.1, 143: 0.09, 144: 0.09, 146: 0.08, 140: 0.07, 18: 0.08, 145: 0.07, 17: 0.06 };
       var RATE_BY_TIER = { common: 0.012, silver: 0.025, holo: 0.03, legend: 0.045, secret: 0.04, gold: 0.06 };
       var ADJACENT = { rage: ["color", "dmv", "opium"], clash: ["pop", "drain"], color: ["rage", "dmv"], dmv: ["rage", "color"], pop: ["clash", "drain"], atl: ["opium", "rage"], drain: ["pop", "clash"], opium: ["atl", "rage"], other: ["clash", "pop"] };
-      var CONTACT_RE = /(1[3-9]\d{9})|(\d{5,})|(https?:\/\/)|(www\.)|(@[a-z0-9_]{3,})|(微信|vx|v信|qq|手机号|电话|加我)/i;
+      var CONTACT_RE = /(1[3-9]\d{9})|(\d{7,})|(https?:\/\/)|(www\.)|(@[a-z0-9_]{3,})|(微信|v信|手机号|加我)|(^|[^a-z])(vx|qq)([^a-z]|$)/i;
 
       function lang() { return document.documentElement.lang === "en" ? "en" : "zh"; }
       function C() { return lang() === "en" ? EN : ZH; }
@@ -13755,12 +13773,40 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var draft = null, draftPool = "all", draftQuery = "";
       var inviteRaw = "", chainCode = null, chainQuery = "";
       var settled = false, replyTimer = null, liveChat = false;
+      var pendingMatchMode = null, expectSelfEnd = false, orphanChat = false;
+      var lastEventAt = 0, msgSeq = 0, unreadNew = 0, strayCooldown = 0, lastFocusEl = null;
+      var relayAckSeq = 0, relaySeenSeq = 0;
+      var tabNonce = Math.random().toString(36).slice(2, 8);
+      /* 稳定 clientId：同一个人多标签只计 1 人、不能自己配自己（后端协议）。 */
+      var clientId = null;
+      try { clientId = localStorage.getItem("udg-live-client-id-v1"); } catch (e) {}
+      if (!clientId || !/^[A-Za-z0-9-]{8,64}$/.test(clientId)) {
+        clientId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+          : "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 14);
+        try { localStorage.setItem("udg-live-client-id-v1", clientId); } catch (e) {}
+      }
+      function nextClientMsgId() {
+        return tabNonce + "-" + (++msgSeq) + "-" + Date.now().toString(36);
+      }
 
       var conn = { status: "connecting", presence: null, code: null };
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
       var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, relayUseGet = false, everOnline = false;
       var started = false;
 
+      /* 存档自愈：旧版本/改名艺人/重复本命/坏风格先洗干净再用，
+         不把无效口味发给真人池，也不让名片出现无图空位。 */
+      if (taste) {
+        taste.favorites = (Array.isArray(taste.favorites) ? taste.favorites : [])
+          .filter(function (n, i, a) { return cardOf(n) && a.indexOf(n) === i; }).slice(0, 5);
+        taste.styles = (Array.isArray(taste.styles) ? taste.styles : [])
+          .filter(function (st, i, a) { return poolIds().indexOf(st) >= 0 && a.indexOf(st) === i; });
+        if (["zh", "en", "both"].indexOf(taste.language) < 0) taste.language = "both";
+        taste.ageConfirmed = taste.ageConfirmed === true;
+      }
+      book = (Array.isArray(book) ? book : []).filter(function (b) {
+        return b && typeof b.code === "string" && Array.isArray(b.favorites);
+      });
       function tasteReady() { return !!(taste && taste.favorites && taste.favorites.length === 5 && taste.styles && taste.styles.length >= 1 && taste.ageConfirmed); }
       function myCode() {
         if (taste && taste.code) return taste.code;
@@ -13776,15 +13822,24 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       /* ---------- 真人池连接（双通道，与个人版同一真人池） ---------- */
       function profileCmd() {
-        if (!taste) return null;
-        return { type: "profile", favorites: taste.favorites, styles: taste.styles, language: taste.language || "both", ageConfirmed: taste.ageConfirmed === true, creator: false };
+        if (!taste) {
+          return { type: "profile", favorites: [], styles: [], language: "both",
+                   ageConfirmed: false, creator: false, clientId: clientId };
+        }
+        return { type: "profile", favorites: taste.favorites, styles: taste.styles, language: taste.language || "both", ageConfirmed: taste.ageConfirmed === true, creator: false, clientId: clientId };
       }
       function ensureConnected() {
         if (started) return; started = true;
-        window.addEventListener("online", function () { if (relayMode) scheduleRelay(0); else if (!ws) connectWs(); });
+        window.addEventListener("online", function () {
+          if (relayMode) scheduleRelay(0);
+          else if (!ws) connectWs();
+          else if (Date.now() - lastEventAt > 60000) { try { ws.close(); } catch (e) {} }
+        });
         document.addEventListener("visibilitychange", function () {
           if (document.visibilityState !== "visible") return;
-          if (relayMode) scheduleRelay(0); else if (!ws) connectWs();
+          if (relayMode) scheduleRelay(0);
+          else if (!ws) connectWs();
+          else if (Date.now() - lastEventAt > 60000) { try { ws.close(); } catch (e) {} }
           if (renderDirty) { renderDirty = false; render(); }
         });
         connectWs();
@@ -13800,10 +13855,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (!wsWelcomed) { try { sock.close(); } catch (e) {} if (ws === sock) ws = null; switchToRelay(); }
         }, 2500);
         sock.onopen = function () {
+          lastEventAt = Date.now();
           clearInterval(pingTimer);
-          pingTimer = setInterval(function () { send({ type: "ping" }); }, 25000);
+          /* 心跳看门狗：60 秒没收到任何事件判定半开死连接，
+             主动断开切中转，不再假装在线把消息发进黑洞。 */
+          pingTimer = setInterval(function () {
+            if (Date.now() - lastEventAt > 60000) { try { sock.close(); } catch (e) {} return; }
+            send({ type: "ping" });
+          }, 25000);
         };
-        sock.onmessage = function (e) { try { handleEvent(JSON.parse(String(e.data))); } catch (err) {} };
+        sock.onmessage = function (e) { lastEventAt = Date.now(); try { handleEvent(JSON.parse(String(e.data))); } catch (err) {} };
         sock.onclose = function () {
           if (ws === sock) ws = null;
           clearInterval(pingTimer); clearTimeout(welcomeTimer);
@@ -13824,10 +13885,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (!relaySession) {
             relaySession = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "s" + Date.now() + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
             try { sessionStorage.setItem("udg-live-session", relaySession); } catch (e) {}
+            relayAckSeq = 0; relaySeenSeq = 0;
+          } else {
+            try {
+              relayAckSeq = Number(sessionStorage.getItem("udg-live-ack-seq")) || 0;
+              relaySeenSeq = relayAckSeq;
+            } catch (e) {}
           }
         }
-        var p = profileCmd(); if (p) relayQueue.unshift(p);
-        if (view === "searching" && matchKindSearching()) relayQueue.push({ type: "join_queue", mode: mode });
+        var p = profileCmd(); if (p) queueRelay(p);
+        if (view === "searching" && matchKindSearching()) queueRelay({ type: "join_queue", mode: mode });
         scheduleRelay(0);
       }
       function matchKindSearching() { return !previewTimer; }
@@ -13844,19 +13911,25 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var abortTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 6000) : null;
         var req;
         var sensitive = commands.some(function (c) {
-          return ["message", "song_card", "report", "block"].indexOf(c.type) >= 0;
+          return ["message", "song_card", "report", "block", "profile"].indexOf(c.type) >= 0;
+        });
+        var wire = commands.map(function (c) {
+          var o = {};
+          Object.keys(c).forEach(function (k) { if (k.charAt(0) !== "_") o[k] = c[k]; });
+          return o;
         });
         if (relayUseGet && !sensitive) {
           /* POST 被预检挡住时换 GET 中转（后端同协议）保人数与排队；
              聊天/歌卡/举报类命令永远只走 POST 正文，不进 URL。 */
-          var payload = btoa(unescape(encodeURIComponent(JSON.stringify(commands))))
+          var payload = btoa(unescape(encodeURIComponent(JSON.stringify(wire))))
             .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
           req = fetch(RELAY_URL + "?session=" + encodeURIComponent(relaySession) + "&cmd=" + payload,
-            ctrl ? { signal: ctrl.signal } : undefined);
+            { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
         } else {
           req = fetch(RELAY_URL, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sessionId: relaySession, commands: commands }),
+            body: JSON.stringify({ sessionId: relaySession, commands: wire, ackSeq: relayAckSeq }),
+            cache: "no-store", keepalive: true,
             signal: ctrl ? ctrl.signal : undefined
           });
         }
@@ -13868,15 +13941,36 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           conn.status = "online"; everOnline = true;
           conn.presence = presenceOf(data) || conn.presence;
           if (typeof data.code === "string") conn.code = data.code;
+          if (typeof data.lastSeq === "number" && data.lastSeq < relaySeenSeq) {
+            relaySeenSeq = 0; relayAckSeq = 0;
+          }
           renderBatch += 1;
-          try { (data.events || []).forEach(function (ev) { if (ev && ev.type) handleEvent(ev); }); }
-          finally { renderBatch -= 1; }
+          try {
+            (data.events || []).forEach(function (ev) {
+              if (!ev || !ev.type) return;
+              /* 可靠重发去重：已处理过的 _seq 不再处理，
+                 ackSeq 随下一轮 POST 带回，服务端才清掉已确认事件。 */
+              if (typeof ev._seq === "number") {
+                if (ev._seq <= relaySeenSeq) return;
+                relaySeenSeq = ev._seq; relayAckSeq = ev._seq;
+                try { sessionStorage.setItem("udg-live-ack-seq", String(relayAckSeq)); } catch (e) {}
+              }
+              handleEvent(ev);
+            });
+          } finally { renderBatch -= 1; }
           relayPolling = false;
+          if (wasOffline && orphanChat) { orphanChat = false; queueRelay({ type: "end_chat" }); }
           if (wasOffline && view === "searching" && matchKindSearching() && !commands.some(function (c) { return c.type === "join_queue"; })) {
-            relayQueue.push({ type: "join_queue", mode: mode });
+            queueRelay({ type: "join_queue", mode: mode });
+          }
+          if (pendingMatchMode && wrapEl && wrapEl.classList.contains("is-open") &&
+              (view === "home" || view === "ended" || view === "card")) {
+            var pm = pendingMatchMode; pendingMatchMode = null; startMatch(pm);
           }
           render();
-          scheduleRelay(relayQueue.length ? 60 : document.hidden ? 2500 : relayActive ? 1000 : 2500);
+          scheduleRelay(relayQueue.length ? 60
+            : document.hidden ? ((liveChat || view === "searching") ? 4000 : 15000)
+            : relayActive ? 1000 : 2500);
         }).catch(function () {
           if (abortTimer) clearTimeout(abortTimer);
           relayPolling = false; relayFailures += 1;
@@ -13884,8 +13978,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           /* 保留最后真实人数：短暂失败只显示连接中，
              连错 3 次才显示已断开；聊天不因一次抖动被判结束。 */
           conn.status = relayFailures >= 3 ? "offline" : "connecting";
-          var keep = commands.filter(function (c) { return ["profile", "join_queue", "leave_queue", "end_chat", "block", "report"].indexOf(c.type) >= 0; });
-          relayQueue.unshift.apply(relayQueue, keep);
+          /* 聊天/歌卡带 clientMsgId 幂等：没收到 message_ack 前保持发送中，
+             超时以同一 clientMsgId 自动重发，服务端去重不会重复送达。 */
+          var keep = commands.filter(function (c) {
+            return ["profile", "join_queue", "leave_queue", "end_chat", "block", "report"].indexOf(c.type) >= 0 &&
+              !relayQueue.some(function (q) { return q.type === c.type; });
+          });
+          relayQueue = keep.concat(relayQueue);
           if (relayFailures === 3 && everOnline) onDisconnected();
           render();
           scheduleRelay(Math.min(8000, 1200 * relayFailures));
@@ -13895,10 +13994,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!m || typeof m.online !== "number") return null;
         return { online: m.online, browsing: m.browsing || 0, queueSame: m.queueSame || 0, queueRandom: m.queueRandom || 0, chattingPairs: m.chattingPairs || 0 };
       }
+      function queueRelay(cmd) {
+        /* 队列去重：口味只留最新一份、排队/离队互斥、结束不重复，
+           断线重连时不再把同一命令堆很多遍发给真人池。 */
+        if (cmd.type === "profile") relayQueue = relayQueue.filter(function (c) { return c.type !== "profile"; });
+        if (cmd.type === "join_queue") {
+          relayQueue = relayQueue.filter(function (c) { return c.type !== "leave_queue"; });
+          if (relayQueue.some(function (c) { return c.type === "join_queue" && c.mode === cmd.mode; })) return;
+        }
+        if (cmd.type === "leave_queue") {
+          relayQueue = relayQueue.filter(function (c) { return c.type !== "join_queue"; });
+          if (relayQueue.some(function (c) { return c.type === "leave_queue"; })) return;
+        }
+        if (cmd.type === "end_chat" && relayQueue.some(function (c) { return c.type === "end_chat"; })) return;
+        if (cmd.clientMsgId && relayQueue.some(function (c) { return c.clientMsgId === cmd.clientMsgId; })) return;
+        relayQueue.push(cmd);
+      }
       function send(cmd) {
         if (cmd.type === "join_queue") relayActive = true;
         if (cmd.type === "leave_queue") relayActive = false;
-        if (relayMode) { relayQueue.push(cmd); scheduleRelay(40); return true; }
+        if (cmd.type === "end_chat") expectSelfEnd = true;
+        if (relayMode) { queueRelay(cmd); scheduleRelay(40); return true; }
         if (!ws || ws.readyState !== 1) return false;
         try { ws.send(JSON.stringify(cmd)); return true; } catch (e) { return false; }
       }
@@ -13922,7 +14038,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!names.length) return null;
         var local = localScore(taste ? taste.favorites : [], names);
         var scoreObj = ev.score || {};
-        var total = typeof scoreObj.total === "number" ? Math.round(scoreObj.total) : local.score;
+        var total = typeof scoreObj.total === "number" ? Math.max(0, Math.min(100, Math.round(scoreObj.total))) : local.score;
         var tier = BACKEND_TIER[scoreObj.tier] || tierOfScore(total);
         var commonNames = Array.isArray(scoreObj.commonFav) ? scoreObj.commonFav.map(String).filter(function (n) { return cardOf(n); }) : [];
         return {
@@ -13937,32 +14053,108 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           neighbor: local.neighbor, destiny: local.destiny, breakdown: local.breakdown
         };
       }
+      function setMsgState(id, state) {
+        for (var i = chatLog.length - 1; i >= 0; i--) {
+          if (chatLog[i].id === id) { chatLog[i].state = state; chatLog[i].pending = state === "sending"; return; }
+        }
+      }
+      function armAckTimer(entry) {
+        entry.retries = entry.retries || 0;
+        setTimeout(function () {
+          if (entry.state !== "sending" || !liveChat || chatLog.indexOf(entry) < 0) return;
+          if (entry.retries >= 3) {
+            entry.state = "failed"; entry.pending = false; render(); return;
+          }
+          entry.retries += 1;
+          var cmd = entry.song
+            ? { type: "song_card", artist: entry.song.artist, title: entry.song.title, url: entry.song.url, clientMsgId: entry.cmid, _id: entry.id }
+            : { type: "message", text: entry.text, clientMsgId: entry.cmid, _id: entry.id };
+          send(cmd);
+          armAckTimer(entry);
+        }, 8000);
+      }
+      function markLastMine(state) {
+        for (var i = chatLog.length - 1; i >= 0; i--) {
+          var m = chatLog[i];
+          if (m.from === "me" && (m.state === "sending" || m.state === "sent") &&
+              Date.now() - (m.at || 0) < 20000) { m.state = state; m.pending = false; return; }
+        }
+      }
+      function strayFree() {
+        /* 刷新/重连后旧会话对方还在发：本地已不在聊天里，
+           主动结束释放对方，不让他对着空气说话。 */
+        if (Date.now() - strayCooldown < 10000) return;
+        strayCooldown = Date.now();
+        send({ type: "end_chat" });
+        toast(C().selfDisconnected);
+      }
       function onDisconnected() {
         if (liveChat && (view === "chat" || view === "reveal" || view === "connect")) {
+          orphanChat = true;
           finishFromPeer(C().selfDisconnected);
         }
       }
       function handleEvent(ev) {
+        lastEventAt = Date.now();
         if (ev.type === "welcome") {
           wsWelcomed = true; clearTimeout(welcomeTimer);
           conn.status = "online"; everOnline = true; conn.code = ev.code || conn.code;
           conn.presence = presenceOf(ev) || conn.presence;
-          if (!relayMode) { var p = profileCmd(); if (p) send(p); if (view === "searching" && matchKindSearching()) send({ type: "join_queue", mode: mode }); }
-        } else if (ev.type === "presence" || ev.type === "pong" || ev.type === "queued") {
+          if (!relayMode) {
+            var p = profileCmd(); if (p) send(p);
+            if (view === "searching" && matchKindSearching()) send({ type: "join_queue", mode: mode });
+            else if (pendingMatchMode && wrapEl && wrapEl.classList.contains("is-open") &&
+                     (view === "home" || view === "ended" || view === "card")) {
+              var pm2 = pendingMatchMode; pendingMatchMode = null; startMatch(pm2);
+            }
+          }
+        } else if (ev.type === "presence" || ev.type === "pong" || ev.type === "queued" || ev.type === "left_queue") {
           var pr = presenceOf(ev); if (pr) { conn.status = "online"; conn.presence = pr; }
+        } else if (ev.type === "profile_saved") {
+          if (typeof ev.code === "string") conn.code = ev.code;
+        } else if (ev.type === "message_ack") {
+          chatLog.forEach(function (m) {
+            if (m.cmid && m.cmid === ev.clientMsgId) { m.state = "sent"; m.pending = false; }
+          });
+        } else if (ev.type === "queue_timeout") {
+          relayActive = false;
+          toast(C().queueTimeout);
+          if (view === "searching") { view = "home"; lastHtml = ""; scrollWrapTop(); }
         } else if (ev.type === "matched") {
+          expectSelfEnd = false;
           var m = buildLiveMatch(ev);
-          if (m) { liveChat = true; revealMatch(m); }
+          if (m) {
+            liveChat = true; revealMatch(m);
+            /* 取消排队与配到人撞车、专区已关时也打开亮名，
+               不把对方晾在聊天里等一个永远不出现的人。 */
+            if (wrapEl && !wrapEl.classList.contains("is-open")) openWrap();
+          } else {
+            /* 对方口味数据对不上本地卡库：结束这段并继续排，
+               不再卡在寻找页假装还在配。 */
+            send({ type: "end_chat" });
+            toast(C().packFailed);
+            if (view === "searching") send({ type: "join_queue", mode: mode });
+          }
         } else if (ev.type === "message") {
-          if (liveChat) { chatLog.push({ from: "them", text: ev.text }); typingUntil = 0; }
+          if (liveChat && typeof ev.text === "string") {
+            chatLog.push({ from: "them", text: ev.text.slice(0, 500) }); typingUntil = 0;
+          } else if (!liveChat) strayFree();
         } else if (ev.type === "song_card") {
-          if (liveChat) { chatLog.push({ from: "them", song: ev.card }); typingUntil = 0; }
+          /* 歌卡只认本地卡库：标题与网易云链接一律用本地的，
+             对方塞的外链/假链接/脚本链接进不了聊天页。 */
+          var sc = ev.card && typeof ev.card.artist === "string" ? cardOf(ev.card.artist) : null;
+          if (liveChat && sc) {
+            chatLog.push({ from: "them", song: { artist: sc.name, title: sc.work || "", url: sc.link || null } });
+            typingUntil = 0;
+          } else if (!liveChat) strayFree();
         } else if (ev.type === "typing") {
           if (liveChat) { typingUntil = Date.now() + 3000; clearTimeout(typingTimer); typingTimer = setTimeout(render, 3100); }
+        } else if (ev.type === "typing_stop") {
+          typingUntil = 0; clearTimeout(typingTimer);
         } else if (ev.type === "chat_ended") {
           relayActive = false;
-          if (ev.reason === "self") { /* 自己结束的，本地已处理 */ }
-          else if (liveChat && (view === "chat" || view === "reveal" || view === "connect")) {
+          if (ev.reason === "self" && expectSelfEnd) { expectSelfEnd = false; /* 自己结束的，本地已处理 */ }
+          else if (liveChat && (view === "chat" || view === "reveal" || view === "connect" || view === "fog")) {
             finishFromPeer(ev.reason === "partner_left" ? C().peerLeft : ev.reason === "blocked" ? C().peerBlockedEnd : C().peerEnded);
           }
         } else if (ev.type === "report_saved") {
@@ -13971,12 +14163,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           toast(C().blocked);
         } else if (ev.type === "error") {
           var c = C();
-          var map = { contact_blocked: c.contactBlocked, sensitive_blocked: c.sensitiveBlocked, rate_limited: c.rateLimited, partner_gone: c.partnerGone, not_chatting: c.notChatting };
-          if (map[ev.error]) {
-            toast(map[ev.error]);
-            if (ev.error === "contact_blocked" || ev.error === "sensitive_blocked") {
-              for (var i = chatLog.length - 1; i >= 0; i--) { if (chatLog[i].from === "me" && chatLog[i].pending) { chatLog.splice(i, 1); break; } }
-            }
+          var map = { contact_blocked: c.contactBlocked, sensitive_blocked: c.sensitiveBlocked, rate_limited: c.rateLimited, partner_gone: c.partnerGone, not_chatting: c.notChatting, bad_song_card: c.badSong };
+          if (map[ev.error]) toast(map[ev.error]);
+          else if (["age_not_confirmed", "profile_required", "unknown_command", "empty_message"].indexOf(ev.error) < 0) toast(c.liveError);
+          if (ev.error === "contact_blocked" || ev.error === "sensitive_blocked") markLastMine("blocked");
+          else if (ev.error === "rate_limited" || ev.error === "bad_song_card" || ev.error === "empty_message") markLastMine("failed");
+          else if ((ev.error === "partner_gone" || ev.error === "not_chatting") && liveChat &&
+                   (view === "chat" || view === "reveal" || view === "connect" || view === "fog")) {
+            finishFromPeer(c.partnerGone);
           }
           if (ev.error === "age_not_confirmed" || ev.error === "profile_required") {
             toast(c.needAgeLive);
@@ -13988,8 +14182,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       /* ---------- 流程（与个人版同一状态机） ---------- */
       function revealMatch(m) {
+        clearTimeout(previewTimer); previewTimer = null;
         mode = m.mode; match = m; settled = false;
-        chatStart = 0; typingUntil = 0; endedNote = "";
+        chatStart = m.kind === "live" ? Date.now() : 0; typingUntil = 0; endedNote = ""; unreadNew = 0;
         guessPick = null; connect = null; finalScore = null;
         chatLog = []; showPicker = false; showReport = false;
         view = "reveal";
@@ -13998,12 +14193,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         buzz((TIER_FX[m.tier] || TIER_FX.common).buzz);
       }
       function startMatch(m) {
-        if (!tasteReady()) { toast(C().needAgeLive); openSetup(); view = "setup"; lastHtml = ""; render(); return; }
+        if (!tasteReady()) { toast(C().needAgeLive); openSetup(); view = "setup"; lastHtml = ""; render(); return false; }
         ensureConnected();
         if (conn.status !== "online" && !relayMode) {
+          /* 还没连上先记住意图，连上自动开始配，
+             不用用户盯着连接中反复点。 */
+          pendingMatchMode = m;
           toast(conn.status === "connecting" ? C().connectFirstLive : C().offlineFirst);
-          return;
+          return false;
         }
+        pendingMatchMode = null;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         clearTimeout(previewTimer); previewTimer = null;
         mode = m; view = "searching"; searchStart = Date.now();
@@ -14012,8 +14211,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         send({ type: "join_queue", mode: m });
         startSearchTicker();
         lastHtml = ""; render(); scrollWrapTop(); buzz(18);
+        return true;
       }
       function startPreview(m) {
+        pendingMatchMode = null;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         send({ type: "leave_queue" });
         mode = m.mode; view = "searching"; searchStart = Date.now();
@@ -14034,6 +14235,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         }, 1000);
       }
       function cancelSearch() {
+        pendingMatchMode = null;
         clearTimeout(previewTimer); previewTimer = null;
         send({ type: "leave_queue" }); relayActive = false;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
@@ -14042,6 +14244,12 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       function saveSettle() {
         if (!match || settled) return;
         settled = true;
+        var secs = chatStart ? Math.max(0, Math.round((Date.now() - chatStart) / 1000)) : 0;
+        /* 没聊上就跳过的人不进同频册；预览名片只留最新一张，
+           不让 D.KAI/同频码把聊过的人刷屏。 */
+        if (match.kind === "live" && !chatLog.length && secs < 20) return;
+        if (match.kind !== "live" && !chatLog.length && !(connect && connect.mine)) return;
+        if (match.kind !== "live") book = book.filter(function (b) { return b.code !== match.code; });
         var score = finalScore != null ? finalScore : match.score;
         var entry = {
           code: match.code, kind: match.kind, mode: match.mode, creator: !!match.creator,
@@ -14086,17 +14294,30 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         saveSettle();
         var m = mode;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
-        match = null;
-        startMatch(m);
+        if (!startMatch(m)) {
+          /* 没连上时落到结算页等自动续配，不停在已死的聊天页。 */
+          settleStats = {
+            seconds: chatStart ? Math.max(0, Math.round((Date.now() - chatStart) / 1000)) : 0,
+            messages: chatLog.length
+          };
+          view = "ended"; lastHtml = ""; render(); scrollWrapTop();
+        }
       }
       function openSetup() {
+        pendingMatchMode = null;
         draft = taste ? JSON.parse(JSON.stringify(taste)) : { favorites: [], styles: [], language: "both", ageConfirmed: false };
         if (!draft.language) draft.language = "both";
         draftPool = "all"; draftQuery = "";
       }
       function beginChat() {
         if (!chatStart) chatStart = Date.now();
-        view = "chat"; lastHtml = ""; render(); scrollWrapTop();
+        unreadNew = 0;
+        view = "chat"; lastHtml = ""; render();
+        /* 对方已经发过消息就直接落到最新一条，没发过才看顶部名片。 */
+        if (chatLog.length) {
+          var end = colEl.querySelector('[data-role="chat-end"]');
+          if (end) end.scrollIntoView({ block: "end" });
+        } else scrollWrapTop();
       }
       function beginConnect() {
         if (!match || !taste) return;
@@ -14199,7 +14420,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             es.forEach(function (e) { e.target.classList.toggle("fx-paused", !e.isIntersecting); });
           }, { rootMargin: "60px" });
         }
-        root.querySelectorAll(".res-entry,.res-presence,.res-taste,.res-dual").forEach(function (el) {
+        root.querySelectorAll(root === document.body ? "[data-res-entry]" : ".res-entry,.res-presence,.res-taste,.res-dual").forEach(function (el) {
           if (!el.dataset.fxWatched) { el.dataset.fxWatched = "1"; fxObserver.observe(el); }
         });
       }
@@ -14284,7 +14505,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               ";--fan-y:" + slot.y + "px;--fan-rot:" + slot.rot + "deg;--fan-delay:" + (i * 90) + "ms" +
               ";border-color:" + (i === 0 ? "rgba(232,213,168,.9)" : "rgba(200,204,212,.35)") +
               ";box-shadow:" + (i === 0 ? "0 18px 44px rgba(0,0,0,.75),0 0 26px rgba(205,178,135,.28)" : "0 12px 30px rgba(0,0,0,.65)") + '">' +
-              '<img src="' + fullImgOf(card) + '" alt="' + (fog ? "" : esc(n)) + '" draggable="false"' +
+              '<img src="' + (small ? imgOf(card) : fullImgOf(card)) + '" alt="' + (fog ? "" : esc(n)) + '" draggable="false" loading="lazy" decoding="async"' +
               (fog ? ' style="filter:grayscale(1) brightness(.32) contrast(1.15) blur(3px)"' : "") + ">" +
               (fog ? '<span class="res-fan-q">?</span>' : "") + "</div>";
           }).join("") + "</div>";
@@ -14464,7 +14685,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         html += '<div class="res-artist-grid">' + list.map(function (a, i) {
           var isOwned = !!owned[a.name];
           var idx = draft.favorites.indexOf(a.name);
-          var eager = draftPool !== "all" || draftQuery.trim() !== "" || i < 36;
+          var eager = draftPool !== "all" || draftQuery.trim() !== "" || i < 12;
           return '<button type="button" data-act="pick" data-name="' + esc(a.name) + '" aria-pressed="' + (idx >= 0) +
             '" aria-label="' + esc(a.name + " · " + (isOwned ? c.ownedLit : c.notOwned) + " · " + (idx >= 0 ? c.artistUnpick : c.artistPick)) +
             '" style="animation-delay:' + (Math.min(i, 16) * 22) + 'ms" class="res-artist' +
@@ -14520,9 +14741,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var waited = Math.max(0, Math.floor((Date.now() - searchStart) / 1000));
         var headliner = taste && taste.favorites[0] ? cardOf(taste.favorites[0]) : null;
         var queueSame = p ? p.queueSame : null, queueRandom = p ? p.queueRandom : null;
-        return '<section class="res-searching" role="status" aria-label="' +
+        return '<section class="res-searching" aria-label="' +
           esc((mode === "same" ? c.searchingSame : c.searchingRandom) + " · " +
-            c.searchingQueue(queueSame || 0, queueRandom || 0) + " · " + connLabel(c)) + '">' +
+            c.searchingQueue(queueSame == null ? "—" : queueSame, queueRandom == null ? "—" : queueRandom) + " · " + connLabel(c)) + '">' +
           '<div class="res-radar" aria-hidden="true">' +
           '<span class="res-radar-ring"></span><span class="res-radar-ring is-2"></span><span class="res-radar-ring is-3"></span>' +
           '<span class="res-radar-sweep"></span>' +
@@ -14619,8 +14840,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             return '<li style="--reason-delay:' + (420 + i * 160) + 'ms">' + esc(r) + "</li>";
           }).join("") + "</ul>" +
           '<div class="res-sticky-cta"><button type="button" class="res-btn-main res-btn-hero" data-act="to-chat" aria-label="' +
-          esc(c.startChat + " — " + c.startChatSub) + '">' + c.startChat +
-          '<span class="res-btn-sub">' + c.startChatSub + "</span></button></div>" +
+          esc(c.startChat + " — " + (chatLog.length ? c.unread(chatLog.length) : c.startChatSub)) + '">' + c.startChat +
+          '<span class="res-btn-sub">' + (chatLog.length ? c.unread(chatLog.length) : c.startChatSub) + "</span></button></div>" +
           '<div class="res-reveal-actions">';
         if (match.kind !== "live") {
           html += '<button type="button" class="res-btn" data-act="connect">' + c.connectFirst + "</button>" +
@@ -14664,10 +14885,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       /* ---------- 聊天页 ---------- */
       function peerStatusHtml(c) {
         if (match.kind !== "live") {
-          return '<p class="res-peer-status" role="status">' + liveDot(false, true) + c.peerUnknown + "</p>";
+          return '<p class="res-peer-status">' + liveDot(false, true) + c.peerUnknown + "</p>";
         }
         var typing = Date.now() < typingUntil;
-        return '<p class="res-peer-status" role="status">' +
+        return '<p class="res-peer-status">' +
           (typing
             ? liveDot(false) + "<span>" + c.peerTyping + '<span class="res-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>'
             : liveDot(conn.status !== "online") + (conn.status === "online" ? c.peerOnline : connLabel(c))) +
@@ -14680,7 +14901,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           '<h2 class="res-h2">' + (lang() === "zh"
             ? '和 <span class="lat">' + esc(match.code) + "</span> 聊天"
             : 'Chat with <span class="lat">' + esc(match.code) + "</span>") + "</h2>" +
-          peerStatusHtml(c) +
+          peerStatusHtml(c) + safetyHtml(c) +
           '<div class="res-peer-favs" aria-label="' + esc(c.peerFavLabel) + '">' +
           '<span class="res-peer-favs-label">' + c.peerFavLabel + '</span><div class="res-peer-favs-row">' +
           match.favorites.map(function (n, i) {
@@ -14699,12 +14920,22 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!chatLog.length && !(connect && connect.mine)) {
           html += '<p class="res-chat-empty">' + esc(c.chatEmpty(match.favorites[0] || "")) + "</p>";
         }
-        chatLog.forEach(function (m) {
+        var shownLog = chatLog.length > 300 ? chatLog.slice(chatLog.length - 300) : chatLog;
+        if (shownLog.length < chatLog.length) {
+          html += '<div class="res-chat-sys">' + (lang() === "zh" ? "只显示最近 300 条" : "Showing the latest 300") + "</div>";
+        }
+        shownLog.forEach(function (m) {
           var hasSong = !!m.song;
           html += '<div class="res-msg ' + (m.from === "me" ? "is-me" : "is-them") + (hasSong ? " has-song" : "") + '">' +
             (m.from === "them" && match.kind === "dkai"
               ? '<div class="res-msg-tag">' + c.exampleReplyTag + " · " + esc(match.code) + "</div>" : "") +
-            (hasSong ? songRowHtml(m.song.artist, null, true, m.song) : "<p>" + esc(m.text) + "</p>") + "</div>";
+            (hasSong ? songRowHtml(m.song.artist, null, true, m.song) : "<p>" + esc(m.text) + "</p>") +
+            (m.from === "me" && m.state && m.state !== "sent"
+              ? (m.state === "sending"
+                  ? '<div class="res-msg-state">' + c.msgSending + "</div>"
+                  : '<button type="button" class="res-msg-state is-retry" data-act="retry-msg" data-id="' + m.id + '">' +
+                    (m.state === "blocked" ? c.msgBlocked : c.msgFailed) + "</button>")
+              : "") + "</div>";
         });
         if (typing || previewTyping) {
           html += '<div class="res-msg is-them res-msg-typing" aria-hidden="true"><span class="res-typing-dots"><i></i><i></i><i></i></span></div>';
@@ -14713,7 +14944,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (showPicker) {
           html += '<div class="res-song-picker" role="group" aria-label="' + esc(c.sendSong) + '">' +
             [{ label: c.songMine, names: taste ? taste.favorites : [] },
-             { label: c.songTheirs, names: match.favorites }].map(function (group) {
+             { label: c.songTheirs, names: match.favorites.filter(function (n) {
+                 return !taste || taste.favorites.indexOf(n) < 0;
+               }) }].filter(function (group) { return group.names.length; }).map(function (group) {
               return '<div class="res-song-group"><p class="res-song-group-label">' + group.label + "</p>" +
                 '<div class="res-song-cards">' + group.names.map(function (n, i) {
                   var card = cardOf(n);
@@ -14724,6 +14957,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
                     '<span class="res-song-card-work">' + esc(card ? card.work : "") + "</span></button>";
                 }).join("") + "</div></div>";
             }).join("") + "</div>";
+        }
+        if (unreadNew > 0) {
+          html += '<button type="button" class="res-new-pill" data-act="jump-new">' + c.newMessages(unreadNew) + "</button>";
         }
         html += '<div class="res-chat-input is-sticky">' +
           '<button type="button" class="res-btn res-song-toggle' + (showPicker ? " is-open" : "") +
@@ -14779,7 +15015,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               esc(badgeOf(c, { kind: b.kind || "live", creator: !!b.creator })) + "</span>" +
               '<span class="res-book-actions">' +
               '<button type="button" data-act="chain" data-code="' + esc(b.code) + '">' + c.regular + "</button>" +
-              '<button type="button" data-act="book-block" data-code="' + esc(b.code) + '">' + c.block + "</button>" +
+              '<button type="button" data-act="book-block" data-code="' + esc(b.code) + '">' + c.removeBook + "</button>" +
               "</span></div></article>";
           }).join("") + "</div>";
         }
@@ -14970,7 +15206,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (!node || node.nodeType !== 1) return null;
         var d = node.dataset || {};
         if (d.role) return "role:" + d.role;
-        if (d.act) return "act:" + d.act + ":" + (d.name || d.mode || d.pool || d.cat || d.code || "");
+        if (d.act) return "act:" + d.act + ":" + (d.name || d.mode || d.pool || d.cat || d.code || d.id || "");
         return node.className ? node.nodeName + "." + node.className : null;
       }
       function morphNode(oldNode, newNode) {
@@ -15052,6 +15288,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (document.hidden) { renderDirty = true; return; }
         renderDirty = false;
         var c = C();
+        if (view === "chat" && chatLog.length > prevChatLen) {
+          var endEl0 = colEl.querySelector('[data-role="chat-end"]');
+          var near0 = !endEl0 || endEl0.getBoundingClientRect().bottom - wrapEl.getBoundingClientRect().bottom < 300;
+          var themNew = chatLog.slice(prevChatLen).filter(function (m) { return m.from === "them"; }).length;
+          if (themNew && !near0) unreadNew += themNew;
+          if (near0) unreadNew = 0;
+        }
         var body = view === "setup" ? setupHtml(c)
           : view === "card" && taste ? cardHtml(c)
           : view === "searching" ? searchingHtml(c)
@@ -15067,7 +15310,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var html = topBarHtml(c) + body;
         if (html === lastHtml) return;
         var fullRebuild = view !== lastView || !colEl.firstChild;
-        var nearBottom = wrapEl.scrollHeight - wrapEl.scrollTop - wrapEl.clientHeight < 280;
+        var endEl1 = colEl.querySelector('[data-role="chat-end"]');
+        var nearBottom = !endEl1 || endEl1.getBoundingClientRect().bottom - wrapEl.getBoundingClientRect().bottom < 300;
         var typingNow = view === "chat" && Date.now() < typingUntil;
         var grew = view === "chat" && chatLog.length > prevChatLen;
         var lastMine = grew && chatLog[chatLog.length - 1] && chatLog[chatLog.length - 1].from === "me";
@@ -15080,9 +15324,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           tpl.innerHTML = html;
           morphChildren(colEl, tpl.content);
         }
-        animateNums(colEl);
+        if (view === "home" || view === "searching" || view === "card") animateNums(colEl);
         watchFx(colEl);
-        colEl.querySelectorAll(".res-artist img").forEach(function (img) {
+        if (view === "setup") colEl.querySelectorAll(".res-artist img").forEach(function (img) {
           if (img.dataset.errWatched) return;
           img.dataset.errWatched = "1";
           img.addEventListener("error", function () {
@@ -15093,7 +15337,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           syncSendBtn();
           /* 只在真有新消息（且人在底部附近或自己发的）时跟滚；
              轮询/typing/状态变化不再拽滚动位置。 */
-          if (chatLog.length && (fullRebuild || (grew && (nearBottom || lastMine)) ||
+          if (chatLog.length && ((grew && (nearBottom || lastMine)) ||
               (typingNow && !prevTyping && nearBottom))) {
             var end = colEl.querySelector('[data-role="chat-end"]');
             if (end) end.scrollIntoView({ block: "end" });
@@ -15107,12 +15351,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function openWrap() {
         ensureConnected();
+        if (!wrapEl.classList.contains("is-open")) lastFocusEl = document.activeElement;
         wrapEl.classList.add("is-open");
         document.body.classList.add("udg-live-open");
         document.body.style.overflow = "hidden";
         lastHtml = ""; render(); scrollWrapTop();
+        var backBtn = colEl.querySelector(".res-back");
+        if (backBtn && backBtn.focus) { try { backBtn.focus({ preventScroll: true }); } catch (e) {} }
       }
       function closeWrap() {
+        pendingMatchMode = null; unreadNew = 0;
         if (view === "searching") cancelSearch();
         if (liveChat && (view === "chat" || view === "reveal" || view === "connect" || view === "fog")) {
           send({ type: "end_chat" }); liveChat = false; saveSettle();
@@ -15124,8 +15372,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         view = "home"; match = null; connect = null; finalScore = null;
         ensureEntries();
         render();
+        if (lastFocusEl && lastFocusEl.focus && document.contains(lastFocusEl)) {
+          try { lastFocusEl.focus({ preventScroll: true }); } catch (e) {}
+        }
+        lastFocusEl = null;
       }
       function goBack() {
+        pendingMatchMode = null;
         if (view === "home") { closeWrap(); return; }
         if (view === "searching") { cancelSearch(); return; }
         if (liveChat) {
@@ -15147,10 +15400,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var text = input.value.trim();
         if (!text) return;
         if (CONTACT_RE.test(text)) { toast(C().contactBlocked); return; }
+        unreadNew = 0;
         if (match.kind === "live") {
-          if (!liveChat || conn.status !== "online") { toast(C().offlineFirst); return; }
-          chatLog.push({ from: "me", text: text, pending: true });
-          send({ type: "message", text: text });
+          if (!liveChat) { toast(C().offlineFirst); return; }
+          if (lastTypingSent) { lastTypingSent = 0; send({ type: "typing_stop" }); }
+          var entry = { from: "me", text: text, id: msgSeq + 1, cmid: nextClientMsgId(), at: Date.now(),
+                        state: "sending", pending: true };
+          entry.id = msgSeq;
+          chatLog.push(entry);
+          if (!send({ type: "message", text: text, clientMsgId: entry.cmid, _id: entry.id })) {
+            entry.state = "failed"; entry.pending = false;
+            toast(C().offlineFirst);
+          } else armAckTimer(entry);
         } else {
           chatLog.push({ from: "me", text: text });
           exampleReply(null);
@@ -15160,15 +15421,45 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var el = colEl.querySelector('[data-role="chat-input"]');
         if (el) el.focus();
       }
+      function retryMsg(id) {
+        var entry = null;
+        chatLog.forEach(function (m) { if (m.id === id) entry = m; });
+        if (!entry || !match) return;
+        if (entry.state === "blocked") {
+          chatLog = chatLog.filter(function (m) { return m !== entry; });
+          lastHtml = ""; render();
+          var input = colEl.querySelector('[data-role="chat-input"]');
+          if (input) { input.value = entry.text || ""; syncSendBtn(); input.focus(); }
+          return;
+        }
+        entry.state = "sending";
+        entry.pending = true; entry.at = Date.now(); entry.retries = 0;
+        if (!entry.cmid) entry.cmid = nextClientMsgId();
+        var cmd = entry.song
+          ? { type: "song_card", artist: entry.song.artist, title: entry.song.title, url: entry.song.url, clientMsgId: entry.cmid, _id: entry.id }
+          : { type: "message", text: entry.text, clientMsgId: entry.cmid, _id: entry.id };
+        if (!liveChat || !send(cmd)) { entry.state = "failed"; entry.pending = false; toast(C().offlineFirst); }
+        else armAckTimer(entry);
+        lastHtml = ""; render();
+      }
       function sendSong(name) {
         var card = cardOf(name);
         if (!card || !match) return;
         var song = { artist: card.name, title: card.work || "", url: card.link || null };
+        unreadNew = 0;
         if (match.kind === "live") {
-          if (!liveChat || conn.status !== "online") { toast(C().offlineFirst); return; }
-          send({ type: "song_card", artist: song.artist, title: song.title, url: song.url });
+          if (!liveChat) { toast(C().offlineFirst); return; }
+          var sentry = { from: "me", song: song, id: msgSeq + 1, cmid: nextClientMsgId(), at: Date.now(),
+                         state: "sending", pending: true };
+          sentry.id = msgSeq;
+          chatLog.push(sentry);
+          if (!send({ type: "song_card", artist: song.artist, title: song.title, url: song.url, clientMsgId: sentry.cmid, _id: sentry.id })) {
+            sentry.state = "failed"; sentry.pending = false;
+            toast(C().offlineFirst);
+          } else armAckTimer(sentry);
+        } else {
+          chatLog.push({ from: "me", song: song });
         }
-        chatLog.push({ from: "me", song: song });
         showPicker = false;
         buzz(24);
         if (match.kind === "dkai") exampleReply(name);
@@ -15387,15 +15678,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (match && match.kind === "live") endAndAgain();
           else if (match) {
             saveSettle();
-            var m = match.mode;
-            match = null;
-            startMatch(m);
+            startMatch(match.mode);
           }
         }
         else if (act === "again") {
-          var mm = match ? match.mode : mode;
-          match = null;
-          startMatch(mm);
+          startMatch(match ? match.mode : mode);
         }
         else if (act === "end-again") endAndAgain();
         else if (act === "end-chat") settleChat();
@@ -15418,8 +15705,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           showReport = false; lastHtml = ""; render();
         }
         else if (act === "block") {
-          if (match && match.kind === "live") send({ type: "block" });
-          else {
+          if (match && match.kind === "live") {
+            send({ type: "block" });
+            toast(c.blocked);
+            finishFromPeer(c.peerBlockedEnd);
+          } else {
             toast(c.blocked);
             view = "home"; lastHtml = ""; render(); scrollWrapTop();
           }
@@ -15427,10 +15717,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         else if (act === "book-block") {
           book = book.filter(function (b) { return b.code !== btn.dataset.code; });
           store(BOOK_KEY, book);
-          toast(c.blocked);
+          toast(c.removedBook);
           lastHtml = ""; render();
         }
         else if (act === "send") sendChat();
+        else if (act === "retry-msg") retryMsg(Number(btn.dataset.id));
+        else if (act === "jump-new") {
+          unreadNew = 0; lastHtml = ""; render();
+          var jEnd = colEl.querySelector('[data-role="chat-end"]');
+          if (jEnd) jEnd.scrollIntoView({ block: "end" });
+        }
         else if (act === "send-song") sendSong(btn.dataset.name);
         else if (act === "pick") {
           var name = btn.dataset.name, idx = draft.favorites.indexOf(name);
@@ -15479,6 +15775,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         else if (act === "chain-code") { chainCode = btn.dataset.code; lastHtml = ""; render(); }
         else if (act === "chain-add") {
           var entry = book.filter(function (b) { return b.code === chainCode; })[0] || book[0];
+          if (entry) chainCode = entry.code;
           if (entry) {
             entry.chain = entry.chain || [];
             entry.chain.push({ name: btn.dataset.name, byMe: true });
@@ -15489,6 +15786,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         }
         else if (act === "chain-export") {
           var activeEntry = book.filter(function (b) { return b.code === chainCode; })[0] || book[0];
+          if (activeEntry) chainCode = activeEntry.code;
           var rows = activeEntry ? (activeEntry.chain || []) : [];
           var text = rows.map(function (r, i) {
             var card = cardOf(r.name);
@@ -15506,6 +15804,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         wrapEl = document.createElement("div");
         wrapEl.className = "udg-live-wrap";
         wrapEl.setAttribute("role", "dialog");
+        wrapEl.setAttribute("aria-modal", "true");
         wrapEl.setAttribute("aria-label", "同频 SAME FREQUENCY");
         colEl = document.createElement("main");
         colEl.className = "res-page";
@@ -15519,10 +15818,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           else if (role === "chain-search") { chainQuery = e.target.value; lastHtml = ""; render(); }
           else if (role === "chat-input") {
             syncSendBtn();
-            if (match && match.kind === "live" && liveChat && e.target.value.trim() &&
-                Date.now() - lastTypingSent > 1500) {
-              lastTypingSent = Date.now();
-              send({ type: "typing" });
+            if (match && match.kind === "live" && liveChat) {
+              if (e.target.value.trim() && Date.now() - lastTypingSent > 1500) {
+                lastTypingSent = Date.now();
+                send({ type: "typing" });
+              } else if (!e.target.value.trim() && lastTypingSent) {
+                lastTypingSent = 0;
+                send({ type: "typing_stop" });
+              }
             }
           }
         });
@@ -15534,11 +15837,40 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           }
         });
         wrapEl.addEventListener("keydown", function (e) {
-          if (e.key === "Enter" && e.target.dataset && e.target.dataset.role === "chat-input") {
+          var role = e.target.dataset && e.target.dataset.role;
+          if (e.key === "Enter" && role === "chat-input") {
+            /* 中文输入法选词回车不发送 */
+            if (e.isComposing || e.keyCode === 229) return;
             e.preventDefault(); sendChat();
           }
-          if (e.key === "Escape") closeWrap();
+          if (e.key === "Enter" && role === "invite") {
+            e.preventDefault();
+            var go = colEl.querySelector('[data-act="invite"]');
+            if (go) go.click();
+          }
+          /* 聊天/排队/揭晓中 Esc 不误关整段连接，必须点明确按钮 */
+          if (e.key === "Escape" && ["home", "setup", "card", "ended", "book", "chain", "rules"].indexOf(view) >= 0) closeWrap();
         });
+        var scrollTick = false;
+        wrapEl.addEventListener("scroll", function () {
+          if (scrollTick || view !== "chat" || !unreadNew) return;
+          scrollTick = true;
+          requestAnimationFrame(function () {
+            scrollTick = false;
+            var end = colEl.querySelector('[data-role="chat-end"]');
+            if (end && end.getBoundingClientRect().bottom - wrapEl.getBoundingClientRect().bottom < 300) {
+              unreadNew = 0; render();
+            }
+          });
+        }, { passive: true });
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener("resize", function () {
+            var ae = document.activeElement;
+            if (wrapEl.classList.contains("is-open") && ae && ae.dataset && ae.dataset.role === "chat-input") {
+              setTimeout(function () { ae.scrollIntoView({ block: "end" }); }, 60);
+            }
+          });
+        }
 
         toastEl = document.createElement("div");
         toastEl.className = "udg-live-toast";
@@ -15585,6 +15917,34 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       .res-entry-strip-track{will-change:transform}
       .udg-off,.udg-off *{animation-play-state:paused!important}
+      /* 聊天深查修复层（2026-12-25）：样子不变，降成本、防溢出、防误触 */
+      /* 气泡/本命小卡/选歌卡不再各自 backdrop 模糊：父级玻璃面已模糊，
+         每条消息再模糊一层是长聊天滚动卡顿的大头；底色略加深补回质感。 */
+      .res-msg,.res-peer-fav,.res-song-card,.res-reasons li{
+        -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+      }
+      .res-peer-fav{background:rgba(16,18,22,.78)}
+      .res-song-card{background:rgba(16,18,22,.8)}
+      .res-fan-card{will-change:auto}
+      /* 长英文/无空格串不撑破气泡与页面 */
+      .res-msg{min-width:0}
+      .res-msg p{overflow-wrap:anywhere;word-break:break-word}
+      /* 输入框 16px：iOS 聚焦不再自动放大整页 */
+      .res-chat-input input,.res-search,.res-chat-input input[data-role="invite"]{font-size:16px}
+      /* 吸底输入不盖住最后一条消息 */
+      [data-role="chat-end"]{scroll-margin-bottom:130px}
+      .res-msg-state{display:block;margin-top:5px;text-align:right;font-size:11px;color:#cdb287;opacity:.85}
+      button.res-msg-state{margin-left:auto;padding:2px 0;border:0;background:none;font:inherit;font-size:11px;color:#f4e2b4;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+      .res-new-pill{position:sticky;z-index:31;display:block;margin:12px auto 0;
+        bottom:calc(86px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        padding:9px 18px;border-radius:999px;border:1px solid rgba(244,226,180,.8);
+        background:linear-gradient(180deg,#f4e2b4,#cdb287);color:#141005;
+        font-size:13px;font-weight:800;box-shadow:0 14px 34px rgba(0,0,0,.55);cursor:pointer}
+      @media (prefers-reduced-motion: reduce){
+        .res-dual-shine,.res-steps li.is-current,.res-chip.is-picked,
+        .res-style-pick.is-picked,.res-card-sheen,.res-artist.is-picked,
+        .res-taste-edit-shine,.res-presence-flow{animation:none!important}
+      }
       /* 同频专区是不透明全屏层：打开时背后首页/四门/流动带的动画
          全部暂停，不再隔着层抢帧；关掉自动续，样子不变。 */
       body.udg-live-open>*:not(.udg-live-wrap):not(.udg-live-toast):not(.res-poster-sheet),
