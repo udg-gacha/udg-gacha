@@ -7,7 +7,8 @@
    靠 CACHE 版本号换代（与页面预热同名 udg-gacha-v3）。 */
 var CACHE = "udg-gacha-v3";
 var SHELL = ["../", "../index.html", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png"];
+  "icons/icon-192.png", "icons/icon-512.png",
+  "resonance.css?v=20261226", "resonance.js?v=20261226"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(
