@@ -14100,6 +14100,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var conn = { status: "connecting", presence: null, code: null };
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
       var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, everOnline = false, disconnectNotified = false;
+      var relayWake = false, relayLastPollAt = 0;
       var connStartedAt = 0, lastOkAt = 0;
       var started = false;
 
@@ -14139,18 +14140,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function ensureConnected() {
         if (started) return; started = true; connStartedAt = Date.now();
-        window.addEventListener("online", function () {
-          if (relayMode) scheduleRelay(0);
+        function wakeConn() {
+          /* 回到前台 / 网络恢复 / 页面从缓存恢复：立刻探一次，
+             不等退避计时器（iOS 后台会把计时器冻住，回来还挂重连中）。 */
+          if (relayMode) { relayWake = true; scheduleRelay(0); }
           else if (!ws) connectWs();
           else if (Date.now() - lastEventAt > 60000) { try { ws.close(); } catch (e) {} }
-        });
+        }
+        window.addEventListener("online", wakeConn);
+        window.addEventListener("pageshow", wakeConn);
+        window.addEventListener("focus", wakeConn);
         document.addEventListener("visibilitychange", function () {
           if (document.visibilityState !== "visible") return;
-          if (relayMode) scheduleRelay(0);
-          else if (!ws) connectWs();
-          else if (Date.now() - lastEventAt > 60000) { try { ws.close(); } catch (e) {} }
+          wakeConn();
           if (renderDirty) { renderDirty = false; render(); }
         });
+        /* 看门狗：轮询链万一断了（计时器被系统吞掉 / 唤醒被丢弃），
+           4 秒内自己接上，不再无限期挂已断开 · 重连中。 */
+        setInterval(function () {
+          if (!relayMode || relayPolling || relayTimer) return;
+          if (Date.now() - relayLastPollAt > 6000) scheduleRelay(0);
+        }, 4000);
         connectWs();
       }
       function connectWs() {
@@ -14186,7 +14196,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (lastEventAt) lastOkAt = Math.max(lastOkAt, lastEventAt);
           /* 长连接断开先切中转：保留最后人数，状态只短暂显示连接中，
              中转接上就恢复真人实时，不再长期挂已断开和横线。 */
-          if (conn.status === "online") conn.status = "connecting";
+          if (conn.status === "online" && Date.now() - lastOkAt > 15000) conn.status = "connecting";
           render();
           switchToRelay();
         };
@@ -14214,52 +14224,92 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function matchKindSearching() { return !previewTimer; }
       function scheduleRelay(ms) {
-        if (!relayMode || relayPolling) return;
+        if (!relayMode) return;
+        if (relayPolling) { if (ms === 0) relayWake = true; return; }
         clearTimeout(relayTimer);
         relayTimer = setTimeout(function () { relayTimer = null; pollRelay(); }, ms);
       }
       function pollRelay() {
         if (!relayMode || relayPolling || !relaySession) return;
-        relayPolling = true;
-        var commands = relayQueue.splice(0, 20);
-        var ctrl = ("AbortController" in window) ? new AbortController() : null;
-        var abortTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 6000) : null;
-        var req;
-        var sensitive = commands.some(function (c) {
-          return ["message", "song_card", "report", "block", "profile"].indexOf(c.type) >= 0;
-        });
-        /* 通道阶梯：先简单请求 POST（两入口轮换），连错两次再用
-           GET 中转兜底；敏感命令永远只走 POST 正文，不进 URL。 */
-        var useGet = relayFailures >= 2 && !sensitive;
+        relayPolling = true; relayWake = false; relayLastPollAt = Date.now();
+        var SENSITIVE = ["message", "song_card", "report", "block", "profile"];
+        /* 通道阶梯：先简单请求 POST，连错两次换 GET 中转兜底。
+           敏感命令只走 POST 正文、不进 URL —— 但旧版只要队列里留着
+           一条 profile，GET 兜底就永远轮不到，POST 一坏整站假断连。
+           现在 GET 轮次只带非敏感命令（甚至空命令保在线人数），
+           敏感命令留在队列，下一轮 POST 恢复后补发。 */
+        var useGet = relayFailures >= 2;
+        var commands;
+        if (useGet) {
+          commands = relayQueue.filter(function (c) { return SENSITIVE.indexOf(c.type) < 0; }).slice(0, 20);
+          relayQueue = relayQueue.filter(function (c) { return commands.indexOf(c) < 0; });
+        } else {
+          commands = relayQueue.splice(0, 20);
+        }
         var wire = commands.map(function (c) {
           var o = {};
           Object.keys(c).forEach(function (k) { if (k.charAt(0) !== "_") o[k] = c[k]; });
           return o;
         });
-        if (useGet) {
-          /* POST 被预检挡住时换 GET 中转（后端同协议）保人数与排队；
-             聊天/歌卡/举报类命令永远只走 POST 正文，不进 URL。 */
-          var payload = btoa(unescape(encodeURIComponent(JSON.stringify(wire))))
-            .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-          req = fetch(relayUrl() + "?session=" + encodeURIComponent(relaySession) + "&ack=" + relayAckSeq + "&cmd=" + payload,
-            { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
-        } else {
-          /* 简单请求：text/plain 不触发 CORS 预检。旧版 application/json
-             每轮先发 OPTIONS，预检被网络/代理挡住时整条中转误报断连，
-             而直接打开后端地址却一切正常。后端按 JSON 正文解析，不看类型。 */
-          req = fetch(relayUrl(), {
-            method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
-            body: JSON.stringify({ sessionId: relaySession, commands: wire, ackSeq: relayAckSeq }),
-            cache: "no-store", keepalive: true,
-            signal: ctrl ? ctrl.signal : undefined
+        /* 首连 / 恢复时双入口并行竞速，先通的赢、另一个立刻取消；
+           旧版串行轮换，一个入口挂起 6 秒整站就多挂 6 秒重连中。
+           稳态只打上次能通的入口，不双倍请求。两入口同一真人池、
+           同一 session，命令带 clientMsgId / 队列语义幂等，竞速
+           重复到达不会重复送达。 */
+        var race = !everOnline || relayFailures >= 1;
+        var hosts = race ? BACKENDS.slice() : [backendHost()];
+        var ctrls = [];
+        function attempt(host) {
+          try { return attemptInner(host); } catch (e) { return Promise.reject(e); }
+        }
+        function attemptInner(host) {
+          var ctrl = ("AbortController" in window) ? new AbortController() : null;
+          if (ctrl) ctrls.push(ctrl);
+          var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 8000) : null;
+          var req;
+          if (useGet) {
+            var payload = btoa(unescape(encodeURIComponent(JSON.stringify(wire))))
+              .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            req = fetch("https://" + host + "/relay?session=" + encodeURIComponent(relaySession) + "&ack=" + relayAckSeq + "&cmd=" + payload,
+              { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+          } else {
+            /* 简单请求：text/plain 不触发 CORS 预检。后端按 JSON 正文
+               解析，不看类型。不带 keepalive —— iOS Safari / 内置
+               浏览器对 keepalive 请求不友好，会整轮直接失败。 */
+            req = fetch("https://" + host + "/relay", {
+              method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+              body: JSON.stringify({ sessionId: relaySession, commands: wire, ackSeq: relayAckSeq }),
+              cache: "no-store",
+              signal: ctrl ? ctrl.signal : undefined
+            });
+          }
+          return req.then(function (r) { return r.json(); }).then(function (data) {
+            if (timer) clearTimeout(timer);
+            if (!data || data.ok !== true) throw new Error("relay");
+            return { host: host, data: data };
+          }, function (err) {
+            if (timer) clearTimeout(timer);
+            throw err;
           });
         }
-        req.then(function (r) { return r.json(); }).then(function (data) {
-          if (abortTimer) clearTimeout(abortTimer);
-          if (!data || data.ok !== true) throw new Error("relay");
+        var req = new Promise(function (resolve, reject) {
+          var pending = hosts.length, lastErr = null;
+          hosts.forEach(function (host) {
+            attempt(host).then(function (res) {
+              ctrls.forEach(function (c) { try { c.abort(); } catch (e) {} });
+              resolve(res);
+            }, function (err) {
+              lastErr = err;
+              if (--pending === 0) reject(lastErr || new Error("relay"));
+            });
+          });
+        });
+        req.then(function (res) {
+          var data = res.data;
+          backendIdx = Math.max(0, BACKENDS.indexOf(res.host));
+          var wasOffline = conn.status !== "online" || relayFailures > 0;
           relayFailures = 0; disconnectNotified = false; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
           try { sessionStorage.setItem("udg-live-backend", backendHost()); } catch (e) {}
-          var wasOffline = conn.status !== "online";
           conn.status = "online"; everOnline = true;
           diagSync(useGet ? "relay-get" : "relay-post", "");
           conn.presence = presenceOf(data) || conn.presence;
@@ -14291,19 +14341,21 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             var pm = pendingMatchMode; pendingMatchMode = null; startMatch(pm);
           }
           render();
-          scheduleRelay(relayQueue.length ? 60
+          scheduleRelay(relayWake || relayQueue.length ? 60
             : document.hidden ? ((liveChat || view === "searching") ? 4000 : 15000)
             : relayActive ? 1000 : 2500);
         }).catch(function (err) {
-          if (abortTimer) clearTimeout(abortTimer);
           relayPolling = false; relayFailures += 1;
           /* 本入口失败立刻轮换另一入口重试，不在坏入口上死等退避。 */
           rotateBackend();
-          /* 断连判定放宽：保留最后真实人数；连错 4 次且距上次成功
-             超过 12 秒（从未连上则超过 15 秒）才显示已断开，
+          /* 断连判定放宽：保留最后真实人数；连错 5 次且距上次成功
+             超过 20 秒（从未连上则超过 18 秒）才显示已断开，
              首屏图片抢带宽造成的几次超时不再误报。 */
           var sinceOk = everOnline ? Date.now() - lastOkAt : Date.now() - (connStartedAt || Date.now());
-          conn.status = (relayFailures >= 4 && sinceOk > (everOnline ? 12000 : 15000)) ? "offline" : "connecting";
+          /* 短暂抖动不翻牌：连上过的人 20 秒内保持在线显示，
+             真断了才显示已断开，避免徽章在在线/断开之间跳。 */
+          conn.status = (relayFailures >= 5 && sinceOk > (everOnline ? 20000 : 18000))
+            ? "offline" : (everOnline && sinceOk <= 20000 ? "online" : "connecting");
           diagSync(useGet ? "relay-get" : "relay-post",
                    (err && err.name === "AbortError") ? "timeout" : "fetch-failed");
           /* 聊天/歌卡带 clientMsgId 幂等：没收到 message_ack 前保持发送中，
@@ -14316,13 +14368,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           /* 闩锁判定：快速重试时第 4 次失败可能还没满 12 秒，
              旧版只认 ===4 会永远错过断连处理，聊天页假装还连着。
              现在满条件就触发一次，恢复成功后闩锁复位。 */
-          if (!disconnectNotified && relayFailures >= 4 && everOnline && Date.now() - lastOkAt > 12000) {
+          if (!disconnectNotified && relayFailures >= 5 && everOnline && Date.now() - lastOkAt > 30000) {
             disconnectNotified = true;
             onDisconnected();
           }
           render();
           /* 前两轮轮换入口快速重试，之后才退避，恢复不再等十几秒。 */
-          scheduleRelay(relayFailures <= 2 ? 350 : Math.min(8000, 1200 * (relayFailures - 1)));
+          scheduleRelay(relayWake ? 0 : Math.min(4000, 300 * Math.pow(2, Math.min(relayFailures - 1, 4))));
         });
       }
       function presenceOf(m) {
