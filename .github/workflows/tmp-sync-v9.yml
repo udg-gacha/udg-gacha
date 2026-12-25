@@ -1,0 +1,45 @@
+name: tmp-sync-v9
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/tmp-sync-v9.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and replace
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          curl -fL -o /tmp/pkg.zip "https://github.com/udg-gacha/udg-gacha/releases/download/tmp-sync-v9-20261225/udg-gacha-simple-v9.zip"
+          ls -l /tmp/pkg.zip
+          mkdir -p /tmp/pkg
+          unzip -q /tmp/pkg.zip -d /tmp/pkg
+          find /tmp/pkg -maxdepth 2 | head -50
+          SRC=/tmp/pkg
+          if [ ! -f "$SRC/index.html" ]; then SRC=$(dirname "$(find /tmp/pkg -name index.html | head -1)"); fi
+          echo "SRC=$SRC"
+          test -f "$SRC/index.html"
+          test -d "$SRC/assets"
+          COUNT=$(( $(find "$SRC/assets" -type f | wc -l) + 1 ))
+          echo "FILE_COUNT=$COUNT"
+          test "$COUNT" -eq 372
+          rm -rf assets index.html udg-gacha-simple-v9.zip
+          cp "$SRC/index.html" index.html
+          cp -r "$SRC/assets" assets
+          COUNT2=$(( $(find assets -type f | wc -l) + 1 ))
+          echo "REPO_FILE_COUNT=$COUNT2"
+          test "$COUNT2" -eq 372
+          rm -f .github/workflows/tmp-sync-v9.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short | head -20
+          git commit -m "sync v9: replace index.html and assets (372 files)"
+          git push
+          gh release delete tmp-sync-v9-20261225 --cleanup-tag -y || true
