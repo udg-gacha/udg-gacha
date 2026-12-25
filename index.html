@@ -23,6 +23,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="dns-prefetch" href="https://m.music.163.com" />
     <link rel="dns-prefetch" href="https://y.music.163.com" />
+    <link rel="preconnect" href="https://udg-gacha-live.pages.dev" crossorigin />
+    <link rel="preconnect" href="https://udg-gacha-resonance.udg-gacha.workers.dev" crossorigin />
     <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <!-- 斜体字不预载：首屏带宽先给主卡与正文字，斜体按需 swap 进来 --> 
     <style>
@@ -13728,6 +13730,10 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
          5 位、风格自动算，等待雷达 30 秒换更快，配到共同金光，
          聊天玻璃头 + 气泡 + 歌卡 + 结束·换一个，聊过的人/改本命/
          规则/举报拉黑收右上抽屉，与个人版 res-* 同结构同文案同动态。
+         2026-12-26 聊天再一比一同步个人版：深黑灰空间玻璃、雾面石墨银
+         气泡、图片（手机相册/电脑文件/粘贴/拖放，预览压缩去定位）、
+         语音（按住录 60 秒波形、上滑取消），POST /media 双入口同一
+         真人池；公开版抽卡限量与访客独立存档不变。
          后端同一真人池双入口（pages.dev 优先、workers.dev 兜底，
          失败自动轮换）双通道：WebSocket 首选，1.6 秒没握手切
          HTTP 中转简单请求轮询（避 CORS 预检）。唯一差异：公开版抽卡正常限量、访客独立存档
@@ -13797,7 +13803,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         searchingCancel: "取消",
         revealKicker: "匹配成功",
         peerFavLabel: "对方的本命 · 5 张",
-        chatEmpty: (name) => `先打个招呼，或发一首歌卡破冰。聊聊 ${name} 也不错。`,
+        chatEmpty: (name) => `先打个招呼，或发歌卡、图片、语音破冰。聊聊 ${name} 也不错。`,
         songMine: "我的本命 · 点一首发过去",
         songTheirs: "对方的本命 · 点一首发过去",
         peerOnline: "在线", peerTyping: "正在输入", peerUnknown: "预览 · 不是真人",
@@ -13862,9 +13868,36 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         startCard: "起始歌卡", yourPick: "你接", theirPick: "对方接", pickNext: "选下一首",
         harmonyYes: "接得对味。接歌分拉满。", harmonyOk: "接得住。接歌分到手一半。",
         toChat: "开始聊天",
-        chatTitle: "聊天", chatWindow: "真人实时聊天 · 只发文字和站内歌卡",
-        chatRule: "不交换联系方式和外链，系统会自动拦截。",
+        chatTitle: "聊天", chatWindow: "真人实时聊天 · 文字、歌卡、图片和语音",
+        chatRule: "不交换联系方式和外链，系统会自动拦截。图片和语音 24 小时后自动过期删除。",
         chatPlaceholder: "说点什么…", send: "发送", sendSong: "发一首歌卡",
+        sendSomething: "发歌卡 / 图片 / 语音",
+        attach: "发图片、歌卡或语音",
+        attachImage: "图片", attachImageSub: "手机相册 / 电脑文件",
+        attachSongSub: "发一首本命",
+        attachVoice: "语音", attachVoiceSub: "按住说话",
+        imagePreviewTitle: "发送这张图片？",
+        imagePreviewNote: (kb) => `已压缩到 ${kb} KB · 定位信息已去除`,
+        sendImage: "发送图片", cancel: "取消", close: "关闭",
+        imageAlt: "聊天图片", viewImage: "点开看大图", saveImage: "保存图片",
+        imageExpired: "图片已过期或加载失败",
+        voiceLabel: (sec) => `语音 ${sec} 秒`,
+        voicePlay: "播放语音", voicePause: "暂停语音",
+        voiceBad: "语音播放失败，可能已过期。",
+        holdToTalk: "按住说话", recording: "正在录音",
+        releaseToSend: "松开发送 · 上滑取消", releaseCancel: "松开取消",
+        tapToSend: "轻点麦克风发送",
+        micWaiting: "等待麦克风授权…",
+        micDenied: "麦克风没打开。去浏览器设置允许麦克风，再按住说话。",
+        micUnsupported: "这个浏览器不支持录音，换 Safari / Chrome 试试。",
+        voiceTooShort: "太短了，按住多说一会儿。",
+        mediaSending: "发送中…", mediaSent: "已送达",
+        mediaUnconfirmed: "未确认送达", mediaFailed: "没发出去", mediaRetry: "重试",
+        mediaNotOpen: "图片和语音后台还没开通，先发文字和歌卡。",
+        mediaBusy: "上一条还在发，等它确认再发下一条。",
+        mediaTooLarge: "这条太大了，没发出去。", mediaQuota: "发太多了，歇一会儿再发。",
+        imageBad: "这张图打不开，换一张 JPG / PNG 试试。",
+        dropImage: "松开发送图片",
         contactBlocked: "先在这里聊，联系方式和外链先拦下了。",
         exampleReplyTag: "预览演示回复",
         settleBtn: "结束聊天（保存）",
@@ -13893,14 +13926,16 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         byMe: "我接的", byThem: "对方接的",
         rulesTitle: "同频规则",
         rules: [
-          "只看口味：名片不显示性别，不设性别筛选。年满 18 岁才能进同频。",
+          "只看口味：名片不显示性别，不设性别筛选。年满 18 岁才能进同频，未满 18 岁请不要使用匹配聊天。",
+          "好好聊天：不骚扰、不辱骂、不发色情内容，不做违法的事，不诈骗、不打广告、不引流到站外。对方说停，就停。",
+          "保护自己：不要发手机号、微信、住址、学校/公司、证件、银行卡等隐私，也不要向陌生人转账或点陌生链接。联系方式和外链会被系统拦下，这是为了护着你。",
           "同频匹配和随便配一个配到的都是真人。D.KAI 名片与同频码只是明确标注的预览，不进真人池，也不会冒充真人。",
           "算分：共同本命稀有加权 50 + 风格相似 25 + 共同稀有 15 + 接歌 10。冷门本命撞上分量最重，热门本命只给低分。首次匹配接歌未计，前三项按 90 折算到 100 定档，接歌后按满分 100 重算。收藏不进计算，只认本命五位。",
           "同频匹配按你的 5 位本命优先配共同本命多的人，风格按本命自动算；随便配一个不看风格，任何风格都可能配到。本命存档复用，随时可改。",
           "在线人数是真实聚合（全站在线 / 两队列等待 / 正在聊天对数），只显示人数，不显示谁在线、不显示位置。没人时就诚实显示等待。",
           "匹配聊天无限制次数：不扣抽卡次数，聊完点「结束 · 换一个」按当前方式立刻配下一位，无限循环。",
-          "聊天只发文字和站内歌卡，禁图片、外链与联系方式，系统自动拦截。聊天消息实时转发、不存服务器；举报材料保留 180 天。",
-          "举报分四类：骚扰 / 未成年嫌疑 / 广告引流 / 其他。拉黑后本次连接内不再配到对方。",
+          "聊天可发文字、站内歌卡、图片和语音（语音最长 60 秒）。图片发送前会预览、压缩并去除定位信息；图片和语音只临时保存，24 小时后自动过期删除。举报时引用的文字、图片或语音证据会保留 30 天，方便核查。",
+          "不舒服就走：点聊天右上角「···」可以举报或拉黑，图片和语音也能一起举报。举报分四类：骚扰 / 未成年嫌疑 / 广告引流 / 其他；拉黑后本次连接内不再配到对方。举报和拉黑不会通知对方是谁做的。",
           "退出永远体面：点「结束 · 换一个」对方只看到聊天结束，不会知道你去配了谁。",
         ],
         langName: { zh: "中文", en: "English", both: "中英都可以" },
@@ -13909,7 +13944,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         waitingNow: (n) => `现在 ${n} 人等`,
         myFavLabel: "我的本命 · 5 张",
         heroLine1: "找个听歌", heroLine2a: "同频", heroLine2b: "的人聊聊",
-        moreMenu: "更多：聊过的人、改本命、规则",
+        moreMenu: "更多：举报、拉黑",
         youBothLike: "你们都喜欢",
         styleClose: "你们的风格很接近",
         noPressure: "聊不来也没关系，随时换一个。",
@@ -13961,7 +13996,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         searchingCancel: "Cancel",
         revealKicker: "Matched",
         peerFavLabel: "Their favorites · 5",
-        chatEmpty: (name) => `Send a song card first, or talk about their headliner ${name}.`,
+        chatEmpty: (name) => `Say hi, or break the ice with a track, image or voice note. Their headliner is ${name}.`,
         songMine: "My favorites · tap to send",
         songTheirs: "Their favorites · tap to send",
         peerOnline: "Online", peerTyping: "Typing", peerUnknown: "Preview · not a real person",
@@ -14026,9 +14061,36 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         startCard: "Opening card", yourPick: "You play", theirPick: "They play", pickNext: "Pick the next track",
         harmonyYes: "That connects. Full connect points.", harmonyOk: "It holds. Half the connect points.",
         toChat: "Start chatting",
-        chatTitle: "Chat", chatWindow: "Live chat with a real person · text and in-site song cards only",
-        chatRule: "No contact details or outside links — they are blocked automatically.",
+        chatTitle: "Chat", chatWindow: "Live chat with a real person · text, tracks, images and voice",
+        chatRule: "No contact details or outside links — blocked automatically. Images and voice expire after 24 hours.",
         chatPlaceholder: "Say something…", send: "Send", sendSong: "Send a song card",
+        sendSomething: "Send a track / image / voice",
+        attach: "Send an image, track or voice note",
+        attachImage: "Image", attachImageSub: "Photos / files",
+        attachSongSub: "Send a favorite",
+        attachVoice: "Voice", attachVoiceSub: "Hold to talk",
+        imagePreviewTitle: "Send this image?",
+        imagePreviewNote: (kb) => `Compressed to ${kb} KB · location info removed`,
+        sendImage: "Send image", cancel: "Cancel", close: "Close",
+        imageAlt: "Chat image", viewImage: "Tap to view large", saveImage: "Save image",
+        imageExpired: "Image expired or failed to load",
+        voiceLabel: (sec) => `Voice note, ${sec} seconds`,
+        voicePlay: "Play voice note", voicePause: "Pause voice note",
+        voiceBad: "Voice note failed to play — it may have expired.",
+        holdToTalk: "Hold to talk", recording: "Recording",
+        releaseToSend: "Release to send · slide up to cancel", releaseCancel: "Release to cancel",
+        tapToSend: "Tap the mic to send",
+        micWaiting: "Waiting for mic permission…",
+        micDenied: "Mic is off. Allow microphone in browser settings, then hold to talk.",
+        micUnsupported: "This browser cannot record — try Safari or Chrome.",
+        voiceTooShort: "Too short — hold and say a bit more.",
+        mediaSending: "Sending…", mediaSent: "Delivered",
+        mediaUnconfirmed: "Delivery unconfirmed", mediaFailed: "Not sent", mediaRetry: "Retry",
+        mediaNotOpen: "Images and voice are not live on the backend yet — text and tracks for now.",
+        mediaBusy: "The last one is still sending — wait for it to confirm.",
+        mediaTooLarge: "That one was too large to send.", mediaQuota: "Too many just now — wait a bit.",
+        imageBad: "That image would not open — try a JPG or PNG.",
+        dropImage: "Release to send the image",
         contactBlocked: "Keep it here for now — contact details and links are held back.",
         exampleReplyTag: "Preview demo reply",
         settleBtn: "End chat (save)",
@@ -14057,14 +14119,16 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         byMe: "Mine", byThem: "Theirs",
         rulesTitle: "Same Frequency rules",
         rules: [
-          "Taste only: cards show no gender and there is no gender filter. 18+ to enter.",
+          "Taste only: cards show no gender and there is no gender filter. You must be 18 or older to use matching chat.",
+          "Be decent: no harassment, abuse, sexual content, illegal activity, scams, ads, or pulling people off-site. If someone says stop, stop.",
+          "Protect yourself: do not share your phone, WeChat, address, school/workplace, ID, or bank details, and never send money to a stranger or tap strange links. Contact details and outside links are blocked automatically to keep you safe.",
           "Same-frequency matching and matching anyone both pair you with real people. The D.KAI card and frequency codes are clearly labeled previews only — they never enter the live pool or impersonate anyone.",
           "Scoring: shared-favorite rarity 50 + style similarity 25 + shared rare 15 + connect 10. Cold favorites colliding count most; hot favorites count little. On a first match the connect points are not yet counted, so the first three parts scale from 90 to 100; after connecting, the full 100 applies. Collecting never enters the score — only your five favorites do.",
           "Same-frequency matching puts shared favorites first, with styles worked out from your 5 automatically; matching anyone ignores style — anyone can turn up. Your favorites are saved and editable anytime.",
           "Online counts are real aggregates (online / waiting in each queue / chats in progress) — numbers only, never who or where. When nobody is on, it honestly shows the wait.",
           "Matching is a standalone mode with unlimited matches: it never costs a card pull, and End · someone else deals the next person the same way right away.",
-          "Chat is text and in-site song cards only — no images, links or contact details; they are blocked automatically. Messages are relayed live and not stored on the server; report material is kept 180 days.",
-          "Reports: harassment / possible minor / spam / other. Blocking keeps you from matching them again this session.",
+          "Chat supports text, in-site song cards, images and voice notes (60s max). Images are previewed, compressed, and stripped of location info before sending; images and voice are stored only temporarily and expire after 24 hours. Evidence quoted in a report — text, image, or voice — is kept 30 days so it can be checked.",
+          "Leave anytime: tap ··· in the chat to report or block; images and voice can be reported too. Reports cover harassment / possible minor / spam / other, and blocking keeps you from matching them again this session. The other person is not told who reported or blocked them.",
           "Leaving is always graceful: End · someone else only shows them the chat ended — never who you matched next.",
         ],
         langName: { zh: "中文", en: "English", both: "中文 / English" },
@@ -14073,7 +14137,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         waitingNow: (n) => `${n} waiting now`,
         myFavLabel: "My favorites · 5",
         heroLine1: "Find someone", heroLine2a: "on your frequency", heroLine2b: " to chat",
-        moreMenu: "More: people you've met, edit favorites, rules",
+        moreMenu: "More: report, block",
         youBothLike: "You both like",
         styleClose: "Your styles run close",
         noPressure: "Not clicking is fine — swap anytime.",
@@ -14257,6 +14321,11 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
       var chatLog = [], chatStart = 0, endedNote = "", typingUntil = 0;
       var searchStart = 0, searchTimer = null, previewTimer = null;
       var showPicker = false, showReport = false, guessPick = null, menuOpen = false;
+      /* 图片 / 语音（2026-12-26 一比一同步个人版聊天） */
+      var attachOpen = false, pendingImage = null, lightbox = null, lightboxZoom = false;
+      var dragOver = false, recUi = null, playingId = null, playProgress = 0;
+      var chatDraft = "", mediaCapable = null, welcomeId = null;
+      var seenMediaIds = {}, badMediaIds = {}, decodedPeaks = {}, decodingPeaks = {};
       var connect = null, finalScore = null, settleStats = { seconds: 0, messages: 0 };
       var draft = null, draftPool = "all", draftQuery = "";
       var inviteRaw = "", chainCode = null, chainQuery = "";
@@ -14278,6 +14347,10 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
       }
 
       var conn = { status: "connecting", presence: null, code: null };
+      var recorder = null, recStream = null, recChunks = [], recStartAt = 0;
+      var recMime = "audio/webm", recPeaks = [], recPointer = null;
+      var recCancel = false, recReleasedWhileWaiting = false, recTapToSend = false;
+      var recTimer = null, recAudioCtx = null, recRaf = 0, voiceAudio = null;
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
       var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, everOnline = false, disconnectNotified = false;
       var relayWake = false, relayLastPollAt = 0;
@@ -14412,7 +14485,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
       function pollRelay() {
         if (!relayMode || relayPolling || !relaySession) return;
         relayPolling = true; relayWake = false; relayLastPollAt = Date.now();
-        var SENSITIVE = ["message", "song_card", "report", "block", "profile"];
+        var SENSITIVE = ["message", "song_card", "report", "block", "profile", "image", "voice", "media"];
         /* 通道阶梯：先简单请求 POST，连错两次换 GET 中转兜底。
            敏感命令只走 POST 正文、不进 URL —— 但旧版只要队列里留着
            一条 profile，GET 兜底就永远轮不到，POST 一坏整站假断连。
@@ -14493,10 +14566,12 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           conn.status = "online"; everOnline = true;
           diagSync(useGet ? "relay-get" : "relay-post", "");
           conn.presence = presenceOf(data) || conn.presence;
+          var capR = mediaCapabilityOf(data); if (capR !== null) mediaCapable = capR;
           if (typeof data.code === "string") conn.code = data.code;
           if (typeof data.lastSeq === "number" && data.lastSeq < relaySeenSeq) {
             relaySeenSeq = 0; relayAckSeq = 0;
           }
+          var hadEvents = !!(data.events && data.events.length);
           renderBatch += 1;
           try {
             (data.events || []).forEach(function (ev) {
@@ -14520,7 +14595,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
               (view === "home" || view === "ended" || view === "card")) {
             var pm = pendingMatchMode; pendingMatchMode = null; startMatch(pm);
           }
-          render();
+          if (hadEvents || wasOffline || view !== "chat") render();
           scheduleRelay(relayWake || relayQueue.length ? 60
             : document.hidden ? ((liveChat || view === "searching") ? 4000 : 15000)
             : relayActive ? 1000 : 2500);
@@ -14556,6 +14631,69 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           /* 前两轮轮换入口快速重试，之后才退避，恢复不再等十几秒。 */
           scheduleRelay(relayWake ? 0 : Math.min(4000, 300 * Math.pow(2, Math.min(relayFailures - 1, 4))));
         });
+      }
+      /* 后台能力声明（welcome/presence 任一带）：capabilities 数组/对象、features、media 布尔都认。 */
+      function mediaCapabilityOf(m) {
+        function pick(v) {
+          if (typeof v === "boolean") return v;
+          if (Array.isArray(v)) {
+            var names = v.map(function (x) { return String(x).toLowerCase(); });
+            if (names.some(function (n) { return n === "image" || n === "voice" || n === "media"; })) return true;
+            return names.length > 0 ? false : null;
+          }
+          if (v && typeof v === "object") {
+            var vals = [v.image, v.voice, v.media].filter(function (x) { return typeof x === "boolean"; });
+            if (vals.length > 0) return vals.some(Boolean);
+          }
+          return null;
+        }
+        if (!m || typeof m !== "object") return null;
+        var a = pick(m.capabilities); if (a !== null) return a;
+        var b = pick(m.features); if (b !== null) return b;
+        return pick(m.media);
+      }
+      /* 图片/语音上传（与个人版同一后台协议）：POST /media 原始二进制，
+         头 X-Session-Id（长连接=welcome id，中转=sessionId）、X-Media-Kind、
+         X-Client-Msg-Id（幂等）、语音 X-Duration-Ms。成功响应即送达确认，
+         对方同时收到 image_message/voice_message。先直连当前入口、网络失败
+         或旧入口 404/405 换另一入口；后台明确报错不重试、原样返回错误码。 */
+      function uploadMedia(kind, clientMsgId, blob, durationMs) {
+        var sessionId = relayMode ? relaySession : welcomeId;
+        if (!sessionId) return Promise.resolve({ ok: false, mediaId: null, error: "bad_session" });
+        var headers = {
+          "X-Session-Id": sessionId, "X-Media-Kind": kind,
+          "X-Client-Msg-Id": clientMsgId,
+          "Content-Type": blob.type || "application/octet-stream"
+        };
+        if (kind === "voice" && durationMs) headers["X-Duration-Ms"] = String(Math.round(durationMs));
+        var hosts = [backendHost()].concat(BACKENDS.filter(function (h) { return h !== backendHost(); }));
+        var sawHttp = false;
+        function attempt(i) {
+          if (i >= hosts.length) {
+            return Promise.resolve({ ok: false, mediaId: null, error: sawHttp ? "media_not_supported" : "network" });
+          }
+          var ctrl = ("AbortController" in window) ? new AbortController() : null;
+          var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000) : null;
+          return fetch("https://" + hosts[i] + "/media", {
+            method: "POST", headers: headers, body: blob,
+            signal: ctrl ? ctrl.signal : undefined
+          }).then(function (res) {
+            if (timer) clearTimeout(timer);
+            sawHttp = true;
+            return res.json().catch(function () { return null; }).then(function (data) {
+              if (res.ok && data && data.ok === true) {
+                return { ok: true, mediaId: data.media && typeof data.media.id === "string" ? data.media.id : null, error: null };
+              }
+              var code = data && typeof data.error === "string" ? data.error : "http_" + res.status;
+              if (res.status === 404 || res.status === 405) return attempt(i + 1);
+              return { ok: false, mediaId: null, error: code };
+            });
+          }, function () {
+            if (timer) clearTimeout(timer);
+            return attempt(i + 1);
+          });
+        }
+        return attempt(0);
       }
       function presenceOf(m) {
         if (!m || typeof m.online !== "number") return null;
@@ -14664,8 +14802,10 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
       function handleEvent(ev) {
         lastEventAt = Date.now();
         if (!relayMode) { lastOkAt = lastEventAt; connDiag.lastOkAt = lastOkAt; }
+        var capEv = mediaCapabilityOf(ev); if (capEv !== null) mediaCapable = capEv;
         if (ev.type === "welcome") {
           wsWelcomed = true; clearTimeout(welcomeTimer);
+          if (typeof ev.id === "string" && ev.id) welcomeId = ev.id;
           conn.status = "online"; everOnline = true; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
           diagSync(relayMode ? connDiag.transport : "ws", "");
           conn.code = ev.code || conn.code;
@@ -14682,9 +14822,15 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           var pr = presenceOf(ev); if (pr) { conn.status = "online"; conn.presence = pr; }
         } else if (ev.type === "profile_saved") {
           if (typeof ev.code === "string") conn.code = ev.code;
-        } else if (ev.type === "message_ack") {
+        } else if (ev.type === "message_ack" || ev.type === "media_ack" ||
+                   ev.type === "ack" || ev.type === "delivered") {
+          var ackId = typeof ev.clientMsgId === "string" ? ev.clientMsgId
+            : typeof ev.id === "string" ? ev.id : null;
           chatLog.forEach(function (m) {
-            if (m.cmid && m.cmid === ev.clientMsgId) { m.state = "sent"; m.pending = false; }
+            if (ackId && (m.cmid === ackId || m.id === ackId)) {
+              m.state = "sent"; m.pending = false;
+              if (m.image || m.voice) m.status = "sent";
+            }
           });
         } else if (ev.type === "queue_timeout") {
           relayActive = false;
@@ -14717,6 +14863,31 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
             chatLog.push({ from: "them", song: { artist: sc.name, title: sc.work || "", url: sc.link || null } });
             typingUntil = 0;
           } else if (!liveChat) strayFree();
+        } else if (ev.type === "image_message" || ev.type === "voice_message" ||
+                   ev.type === "image" || ev.type === "voice" || ev.type === "media") {
+          var parsed = parseMediaEvent(ev);
+          if (liveChat && parsed) {
+            var mine = parsed.clientMsgId && chatLog.filter(function (m) {
+              return m.from === "me" && m.id === parsed.clientMsgId;
+            })[0];
+            if (mine) {
+              /* 自己上传的回声只对账送达，不重复上屏。 */
+              mine.status = "sent";
+              if (parsed.mediaId) mine.mediaId = parsed.mediaId;
+            } else if (!(parsed.clientMsgId && seenMediaIds[parsed.clientMsgId])) {
+              if (parsed.clientMsgId) seenMediaIds[parsed.clientMsgId] = 1;
+              var entry = { from: "them", id: parsed.clientMsgId || newMediaId(),
+                            mediaId: parsed.mediaId, mime: parsed.mime, size: parsed.size };
+              if (parsed.kind === "image") {
+                entry.image = { src: parsed.src, width: parsed.width, height: parsed.height };
+              } else {
+                entry.voice = { src: parsed.src, durationSec: parsed.durationSec, peaks: parsed.peaks };
+              }
+              chatLog.push(entry); typingUntil = 0;
+              ensureVoicePeaks(entry);
+              if (view === "chat") buzz(18);
+            }
+          } else if (!liveChat) strayFree();
         } else if (ev.type === "typing") {
           if (liveChat) { typingUntil = Date.now() + 3000; clearTimeout(typingTimer); typingTimer = setTimeout(render, 3100); }
         } else if (ev.type === "typing_stop") {
@@ -14733,9 +14904,17 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           toast(C().blocked);
         } else if (ev.type === "error") {
           var c = C();
-          var map = { contact_blocked: c.contactBlocked, sensitive_blocked: c.sensitiveBlocked, rate_limited: c.rateLimited, partner_gone: c.partnerGone, not_chatting: c.notChatting, bad_song_card: c.badSong };
-          if (map[ev.error]) toast(map[ev.error]);
-          else if (["age_not_confirmed", "profile_required", "unknown_command", "empty_message"].indexOf(ev.error) < 0) toast(c.liveError);
+          var map = { contact_blocked: c.contactBlocked, sensitive_blocked: c.sensitiveBlocked, rate_limited: c.rateLimited, partner_gone: c.partnerGone, not_chatting: c.notChatting, bad_song_card: c.badSong, media_too_large: c.mediaTooLarge, media_quota: c.mediaQuota, media_storage_full: c.mediaQuota };
+          if (ev.error === "media_not_supported" || ev.error === "not_supported" ||
+              ev.error === "unknown_command" || ev.error === "unknown_type") {
+            chatLog.forEach(function (m) { if (m.status === "sending") m.status = "failed"; });
+            toast(c.mediaNotOpen);
+          } else if (typeof ev.clientMsgId === "string" &&
+                     chatLog.some(function (m) { return m.id === ev.clientMsgId && (m.image || m.voice); })) {
+            chatLog.forEach(function (m) { if (m.id === ev.clientMsgId) m.status = "failed"; });
+            if (map[ev.error]) toast(map[ev.error]);
+          } else if (map[ev.error]) toast(map[ev.error]);
+          else if (["age_not_confirmed", "profile_required", "empty_message"].indexOf(ev.error) < 0) toast(c.liveError);
           if (ev.error === "contact_blocked" || ev.error === "sensitive_blocked") markLastMine("blocked");
           else if (ev.error === "rate_limited" || ev.error === "bad_song_card" || ev.error === "empty_message") markLastMine("failed");
           else if ((ev.error === "partner_gone" || ev.error === "not_chatting") && liveChat &&
@@ -14752,11 +14931,12 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
 
       /* ---------- 流程（与个人版同一状态机） ---------- */
       function revealMatch(m) {
+        stopChatMedia();
         clearTimeout(previewTimer); previewTimer = null;
         mode = m.mode; match = m; settled = false;
         chatStart = m.kind === "live" ? Date.now() : 0; typingUntil = 0; endedNote = ""; unreadNew = 0;
         guessPick = null; connect = null; finalScore = null;
-        chatLog = []; showPicker = false; showReport = false; menuOpen = false;
+        chatLog = []; showPicker = false; showReport = false; menuOpen = false; chatDraft = "";
         view = "reveal";
         lastHtml = ""; render();
         scrollWrapTop();
@@ -14775,8 +14955,9 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         pendingMatchMode = null;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         clearTimeout(previewTimer); previewTimer = null;
+        stopChatMedia();
         mode = m; view = "searching"; searchStart = Date.now();
-        chatLog = []; showPicker = false; showReport = false; typingUntil = 0; endedNote = "";
+        chatLog = []; showPicker = false; showReport = false; typingUntil = 0; endedNote = ""; chatDraft = "";
         var p = profileCmd(); if (p) send(p);
         send({ type: "join_queue", mode: m });
         startSearchTicker();
@@ -14787,8 +14968,9 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         pendingMatchMode = null;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         send({ type: "leave_queue" });
+        stopChatMedia();
         mode = m.mode; view = "searching"; searchStart = Date.now();
-        chatLog = []; showPicker = false; showReport = false; endedNote = "";
+        chatLog = []; showPicker = false; showReport = false; endedNote = ""; chatDraft = "";
         startSearchTicker();
         lastHtml = ""; render(); scrollWrapTop(); buzz(18);
         clearTimeout(previewTimer);
@@ -14846,6 +15028,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         store(BOOK_KEY, book);
       }
       function finishFromPeer(note) {
+        stopChatMedia();
         liveChat = false;
         clearTimeout(previewTimer); previewTimer = null;
         typingUntil = 0;
@@ -14863,6 +15046,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         }
       }
       function settleChat() {
+        stopChatMedia();
         clearTimeout(replyTimer);
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         typingUntil = 0; endedNote = "";
@@ -14874,6 +15058,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         view = "ended"; lastHtml = ""; render(); scrollWrapTop();
       }
       function endAndAgain() {
+        stopChatMedia();
         saveSettle();
         var m = mode;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
@@ -14950,6 +15135,490 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           chatLog.push({ from: "them", text: text });
           lastHtml = ""; render();
         }, 1100);
+      }
+
+
+      /* ============================================================
+         图片 / 语音（2026-12-26 一比一同步个人版聊天）
+         发：POST /media 原始二进制（uploadMedia，双入口同一真人池）；
+             图片发送前压缩重编码（去 EXIF/定位），语音 32kbps 最长 60 秒。
+         收：image_message/voice_message（容忍嵌套与字段别名），
+             只认 data:image|audio 与自家后台 /media/ 地址。
+         确认：上传成功响应即已送达；失败标没发出去可重试（同 id 幂等）。
+         ============================================================ */
+      var MAX_VOICE_SEC = 60;
+      function newMediaId() {
+        return "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+      }
+      function sanitizePeaks(raw) {
+        if (!Array.isArray(raw)) return [];
+        return raw.slice(0, 64).map(function (v) {
+          return (typeof v === "number" && isFinite(v)) ? Math.min(1, Math.max(0.06, v)) : 0.12;
+        });
+      }
+      function safeMediaSrc(raw, kind) {
+        if (typeof raw !== "string" || raw.length > 3000000) return null;
+        if (kind === "image" && raw.indexOf("data:image/") === 0) return raw;
+        if (kind === "voice" && raw.indexOf("data:audio/") === 0) return raw;
+        for (var i = 0; i < BACKENDS.length; i++) {
+          if (raw.indexOf("https://" + BACKENDS[i] + "/media/") === 0) return raw;
+        }
+        return null;
+      }
+      function parseMediaEvent(ev) {
+        var nested = ev.media || ev.image || ev.voice || null;
+        var m = {};
+        if (nested && typeof nested === "object") Object.keys(nested).forEach(function (k) { m[k] = nested[k]; });
+        ["dataUrl", "url", "src", "mime", "size", "width", "height",
+         "durationSec", "durationMs", "duration", "peaks", "waveform", "clientMsgId", "kind"]
+          .forEach(function (k) { if (m[k] === undefined && ev[k] !== undefined) m[k] = ev[k]; });
+        var kindRaw = String(m.kind || ev.type || "");
+        var kind = (kindRaw === "image" || kindRaw === "image_message") ? "image"
+          : (kindRaw === "voice" || kindRaw === "audio" || kindRaw === "voice_message") ? "voice" : null;
+        if (!kind) return null;
+        var rawSrc = m.dataUrl || m.url || m.src;
+        var src = (typeof rawSrc === "string" && rawSrc.indexOf("/media/") === 0)
+          ? "https://" + backendHost() + rawSrc : safeMediaSrc(rawSrc, kind);
+        if (!src) return null;
+        function num(v) { return (typeof v === "number" && isFinite(v)) ? v : 0; }
+        var durationSec = num(m.durationSec) || num(m.duration) || (num(m.durationMs) ? num(m.durationMs) / 1000 : 0);
+        return {
+          kind: kind, src: src,
+          clientMsgId: typeof m.clientMsgId === "string" ? m.clientMsgId
+            : typeof ev.clientMsgId === "string" ? ev.clientMsgId : null,
+          width: Math.round(num(m.width)), height: Math.round(num(m.height)),
+          durationSec: Math.min(MAX_VOICE_SEC + 5, Math.max(1, Math.round(durationSec || 1))),
+          peaks: sanitizePeaks(m.peaks || m.waveform),
+          mediaId: typeof m.id === "string" ? m.id : null,
+          mime: typeof m.contentType === "string" ? m.contentType
+            : typeof m.mime === "string" ? m.mime : kind === "image" ? "image/jpeg" : "audio/webm",
+          size: Math.round(num(m.size))
+        };
+      }
+      function resamplePeaks(peaks, bars) {
+        bars = bars || 28;
+        if (!peaks || !peaks.length) {
+          var flat = []; for (var f = 0; f < bars; f++) flat.push(0.32); return flat;
+        }
+        var out = [];
+        for (var i = 0; i < bars; i++) {
+          var from = Math.floor((i / bars) * peaks.length);
+          var to = Math.max(from + 1, Math.floor(((i + 1) / bars) * peaks.length));
+          out.push(Math.max.apply(null, peaks.slice(from, to)));
+        }
+        var peak = Math.max.apply(null, out.concat([0.01]));
+        return out.map(function (v) { return Math.min(1, Math.max(0.14, v / peak)); });
+      }
+      function fmtClock(sec) {
+        var s = Math.max(0, Math.floor(sec));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }
+      function iconImage() {
+        return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" stroke-width="1.7"/>' +
+          '<circle cx="9" cy="10" r="1.8" fill="currentColor"/>' +
+          '<path d="m5 17 4.5-4.5 3 3L16 12l3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      }
+      function iconMic(size) {
+        return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/>' +
+          '<path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+      }
+      function iconNote() {
+        return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M9 18V6l10-2v11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<circle cx="6.5" cy="18" r="2.5" stroke="currentColor" stroke-width="1.8"/>' +
+          '<circle cx="16.5" cy="15" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>';
+      }
+      function iconSend() {
+        return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+          '<path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      }
+      /* 对方语音后台不带波形：下载解码实测峰值，失败才用均匀柱。 */
+      function ensureVoicePeaks(m) {
+        if (!m.voice || (m.voice.peaks && m.voice.peaks.length) ||
+            m.voice.src.indexOf("https://") !== 0) return;
+        var key = m.id || m.voice.src;
+        if (decodedPeaks[key] || decodingPeaks[key]) return;
+        decodingPeaks[key] = 1;
+        fetch(m.voice.src).then(function (res) {
+          if (!res.ok) throw new Error("fetch");
+          return res.arrayBuffer();
+        }).then(function (buf) {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          return ctx.decodeAudioData(buf).then(function (audio) {
+            var data = audio.getChannelData(0), peaks = [];
+            var bucket = Math.max(1, Math.floor(data.length / 56));
+            for (var i = 0; i < data.length; i += bucket) {
+              var peak = 0;
+              for (var j = i; j < Math.min(data.length, i + bucket); j += 16) {
+                peak = Math.max(peak, Math.abs(data[j] || 0));
+              }
+              peaks.push(peak);
+            }
+            try { ctx.close(); } catch (e) {}
+            if (peaks.length) { decodedPeaks[key] = peaks; lastHtml = ""; render(); }
+          });
+        }).catch(function () { /* 解码失败保留均匀柱，不挡播放 */ });
+      }
+      function voiceBubbleHtml(c, m) {
+        var key = m.id || m.voice.src.slice(0, 64);
+        var playing = playingId === key;
+        var peaks = (m.voice.peaks && m.voice.peaks.length) ? m.voice.peaks : (decodedPeaks[m.id || m.voice.src] || []);
+        var bars = resamplePeaks(peaks, 28);
+        var width = Math.round(Math.min(238, Math.max(152, 138 + m.voice.durationSec * 2.1)));
+        var progress = playing ? playProgress : 0;
+        return '<button type="button" class="res-voice' + (playing ? " is-playing" : "") +
+          '" data-act="voice-toggle" data-id="' + esc(m.id || "") + '" style="width:' + width + 'px" aria-label="' +
+          esc((playing ? c.voicePause : c.voicePlay) + " · " + c.voiceLabel(m.voice.durationSec)) + '">' +
+          '<span class="res-voice-play" aria-hidden="true">' + (playing
+            ? '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2.5" width="3.4" height="11" rx="1"/><rect x="9.6" y="2.5" width="3.4" height="11" rx="1"/></svg>'
+            : '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.4v11.2c0 .8.9 1.3 1.6.9l8.4-5.6c.6-.4.6-1.4 0-1.8L5.6 1.5C4.9 1.1 4 1.6 4 2.4Z"/></svg>') +
+          '</span><span class="res-voice-bars" aria-hidden="true">' +
+          bars.map(function (v, i) {
+            return '<i class="' + (progress > 0 && i / bars.length < progress ? "is-played" : "") +
+              '" style="height:' + Math.round(5 + v * 19) + 'px"></i>';
+          }).join("") + '</span><span class="lat res-voice-sec">' + m.voice.durationSec + '&Prime;</span></button>';
+      }
+      function imageBubbleHtml(c, m) {
+        if (badMediaIds[m.id || m.image.src]) return '<p class="res-image-bad">' + c.imageExpired + "</p>";
+        var ratio = m.image.width > 0 && m.image.height > 0 ? m.image.width / m.image.height : 4 / 3;
+        /* 按原比例装进 236×308 的框：竖图收窄、横图放宽，不拉伸，
+           占位高度先定死，图片加载完消息列表不跳。极端长图/宽图把显示
+           比例钳在 0.42–2.4 内（只裁边角），免得一张图占满整屏。 */
+        var shown = Math.min(2.4, Math.max(0.42, ratio));
+        var w = Math.round(Math.min(236, 308 * shown));
+        return '<button type="button" class="res-image-btn" data-act="image-open" data-id="' + esc(m.id || "") +
+          '" style="width:' + w + 'px;aspect-ratio:' + shown + '" aria-label="' +
+          esc(c.imageAlt + " · " + c.viewImage) + '">' +
+          '<img src="' + esc(m.image.src) + '" alt="' + esc(c.imageAlt) + '" draggable="false" decoding="async" data-media-img="' +
+          esc(m.id || "") + '"></button>';
+      }
+      /* 停录音（取消）、停播放、关预览大图：换人/结束/离开聊天统一收尾。 */
+      function stopChatMedia() {
+        recCancel = true; recTapToSend = false; recReleasedWhileWaiting = false; recPointer = null;
+        try { if (recorder && recorder.state === "recording") recorder.stop(); } catch (e) {}
+        recorder = null;
+        if (recStream) { recStream.getTracks().forEach(function (tr) { tr.stop(); }); recStream = null; }
+        if (recTimer) { clearInterval(recTimer); recTimer = null; }
+        cancelAnimationFrame(recRaf);
+        if (recAudioCtx) { try { recAudioCtx.close(); } catch (e) {} recAudioCtx = null; }
+        recUi = null;
+        if (voiceAudio) voiceAudio.pause();
+        playingId = null; playProgress = 0;
+        attachOpen = false; pendingImage = null;
+        lightbox = null; lightboxZoom = false; dragOver = false;
+        seenMediaIds = {}; badMediaIds = {}; decodedPeaks = {}; decodingPeaks = {};
+      }
+      /* 发图片/语音：乐观上屏标发送中，上传成功即已送达，失败可重试。
+         预览名片只本地上屏、不标送达。 */
+      function sendMedia(kind, payload, existingId) {
+        var id = existingId || newMediaId();
+        var msg = { from: "me", id: id, cmid: id, mime: payload.mime, size: payload.size,
+                    blob: payload.blob, at: Date.now() };
+        if (kind === "image") msg.image = { src: payload.src, width: payload.width || 0, height: payload.height || 0 };
+        else msg.voice = { src: payload.src, durationSec: payload.durationSec || 1, peaks: payload.peaks || [] };
+        if (!match || match.kind !== "live") {
+          if (existingId) chatLog = chatLog.map(function (x) { return x.id === id ? msg : x; });
+          else chatLog.push(msg);
+          buzz(18); exampleReply(null);
+          lastHtml = ""; render();
+          return true;
+        }
+        if (!liveChat || conn.status !== "online") { toast(C().offlineFirst); return false; }
+        if (chatLog.some(function (m) { return m.status === "sending" && m.id !== id; })) {
+          toast(C().mediaBusy); return false;
+        }
+        msg.status = "sending";
+        if (existingId) chatLog = chatLog.map(function (x) { return x.id === id ? msg : x; });
+        else chatLog.push(msg);
+        buzz(18); lastHtml = ""; render();
+        uploadMedia(kind, id, payload.blob,
+          payload.durationMs || (payload.durationSec ? payload.durationSec * 1000 : undefined)
+        ).then(function (res) {
+          var cc = C();
+          if (res.ok) {
+            chatLog.forEach(function (x) {
+              if (x.id === id) { x.status = "sent"; if (res.mediaId) x.mediaId = res.mediaId; }
+            });
+            lastHtml = ""; render(); return;
+          }
+          chatLog.forEach(function (x) { if (x.id === id) x.status = "failed"; });
+          if (res.error === "media_too_large" || res.error === "image_dimensions_too_large") toast(cc.mediaTooLarge);
+          else if (res.error === "unsupported_media" || res.error === "bad_duration") toast(kind === "image" ? cc.imageBad : cc.voiceBad);
+          else if (res.error === "rate_limited" || res.error === "media_quota" || res.error === "media_storage_full") toast(cc.mediaQuota);
+          else if (res.error === "media_not_supported") toast(cc.mediaNotOpen);
+          else if (res.error === "partner_gone" || res.error === "not_chatting") toast(cc.partnerGone);
+          else toast(cc.mediaFailed);
+          lastHtml = ""; render();
+        });
+        return true;
+      }
+      function retryMedia(m) {
+        if (!m.id || !m.blob) return;
+        if (m.image) {
+          sendMedia("image", { src: m.image.src, blob: m.blob, mime: m.mime || "image/jpeg",
+            size: m.size || m.blob.size, width: m.image.width, height: m.image.height }, m.id);
+        } else if (m.voice) {
+          sendMedia("voice", { src: m.voice.src, blob: m.blob, mime: m.mime || "audio/webm",
+            size: m.size || m.blob.size, durationSec: m.voice.durationSec,
+            durationMs: m.voice.durationSec * 1000, peaks: m.voice.peaks }, m.id);
+        }
+      }
+      /* 选图处理：手机相册/电脑文件/粘贴/拖放统一入口。解码后画布
+         重编码 JPEG（长边 ≤1600、过大再降），EXIF 与定位随重编码
+         全部去掉；先预览确认再发送。 */
+      function processImageFile(file) {
+        var c = C();
+        if (!file || file.type.indexOf("image/") !== 0) { toast(c.imageBad); return; }
+        var bmp = null, img = null, url = "";
+        var decode = (window.createImageBitmap
+          ? createImageBitmap(file, { imageOrientation: "from-image" }).then(function (b) { bmp = b; })
+          : Promise.reject(new Error("no bitmap"))
+        ).catch(function () {
+          url = URL.createObjectURL(file);
+          return new Promise(function (resolve, reject) {
+            var el = new Image();
+            el.onload = function () { img = el; resolve(); };
+            el.onerror = function () { reject(new Error("decode failed")); };
+            el.src = url;
+          });
+        });
+        decode.then(function () {
+          var srcW = bmp ? bmp.width : img ? img.naturalWidth : 0;
+          var srcH = bmp ? bmp.height : img ? img.naturalHeight : 0;
+          if (!srcW || !srcH) throw new Error("empty image");
+          function encode(maxEdge, quality) {
+            var scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+            var w = Math.max(1, Math.round(srcW * scale));
+            var h = Math.max(1, Math.round(srcH * scale));
+            var canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            var g = canvas.getContext("2d");
+            if (!g) return Promise.reject(new Error("no canvas"));
+            g.fillStyle = "#0a0b0d"; g.fillRect(0, 0, w, h);
+            g.drawImage(bmp || img, 0, 0, w, h);
+            return new Promise(function (resolve, reject) {
+              canvas.toBlob(function (blob) {
+                if (blob) resolve({ blob: blob, w: w, h: h });
+                else reject(new Error("encode failed"));
+              }, "image/jpeg", quality);
+            });
+          }
+          return encode(1600, 0.84).then(function (out) {
+            if (out.blob.size > 900000) return encode(1280, 0.72);
+            return out;
+          }).then(function (out) {
+            if (out.blob.size > 1400000) return encode(1024, 0.6);
+            return out;
+          });
+        }).then(function (out) {
+          if (bmp && bmp.close) bmp.close();
+          if (url) URL.revokeObjectURL(url);
+          attachOpen = false; showPicker = false;
+          pendingImage = { src: URL.createObjectURL(out.blob), width: out.w, height: out.h,
+                           size: out.blob.size, mime: "image/jpeg", blob: out.blob };
+          lastHtml = ""; render();
+        }).catch(function () { toast(C().imageBad); });
+      }
+      /* 流畅度：录音计时/波形、语音播放进度只改局部 DOM，
+         不再每 100ms 把整个聊天页 morph 一遍（手机最卡的来源）。 */
+      function paintRecUi() {
+        if (!recUi || !colEl) return;
+        var bar = colEl.querySelector(".res-rec-bar");
+        if (!bar) { lastHtml = ""; render(); return; }
+        var time = bar.querySelector(".res-rec-time");
+        if (time) time.textContent = fmtClock(recUi.elapsed);
+        bar.setAttribute("aria-label", C().recording + " " + fmtClock(recUi.elapsed));
+        var bars = bar.querySelectorAll(".res-rec-bars i");
+        var peaks = resamplePeaks(recUi.peaks, 24);
+        for (var i = 0; i < bars.length && i < peaks.length; i++)
+          bars[i].style.height = Math.round(4 + peaks[i] * 18) + "px";
+        var prog = bar.querySelector(".res-rec-progress i");
+        if (prog) prog.style.width = Math.min(100, (recUi.elapsed / MAX_VOICE_SEC) * 100) + "%";
+      }
+      function paintVoiceProgress(key) {
+        if (!colEl) return;
+        var btn = colEl.querySelector('.res-voice[data-id="' + key + '"]') ||
+          colEl.querySelector(".res-voice.is-playing");
+        if (!btn) return;
+        var bars = btn.querySelectorAll(".res-voice-bars i");
+        for (var i = 0; i < bars.length; i++)
+          bars[i].classList.toggle("is-played", playProgress > 0 && i / bars.length < playProgress);
+      }
+      /* 语音播放：全聊天只播一条，再点暂停，播完复位。 */
+      function toggleVoice(m) {
+        if (!m.voice) return;
+        var key = m.id || m.voice.src.slice(0, 64);
+        if (playingId === key) {
+          if (voiceAudio) voiceAudio.pause();
+          playingId = null; playProgress = 0; lastHtml = ""; render(); return;
+        }
+        if (voiceAudio) voiceAudio.pause();
+        var audio = new Audio(m.voice.src);
+        voiceAudio = audio;
+        var lastBar = -1;
+        audio.ontimeupdate = function () {
+          if (audio.duration > 0 && isFinite(audio.duration)) {
+            playProgress = Math.min(1, audio.currentTime / audio.duration);
+            var bar = Math.floor(playProgress * 28);
+            if (bar !== lastBar) { lastBar = bar; paintVoiceProgress(key); }
+          }
+        };
+        audio.onended = function () { playingId = null; playProgress = 0; lastHtml = ""; render(); };
+        audio.onerror = function () {
+          playingId = null; playProgress = 0; toast(C().voiceBad); lastHtml = ""; render();
+        };
+        playingId = key; playProgress = 0; lastHtml = ""; render();
+        var p = audio.play();
+        if (p && p.catch) p.catch(function () {
+          playingId = null; toast(C().voiceBad); lastHtml = ""; render();
+        });
+      }
+      /* 按住录音：按下请求麦克风（首次授权时松手则转轻点发送），
+         上滑 >72px 取消，松开发送，最长 60 秒自动发送。 */
+      function finishRecordingUi() {
+        if (recTimer) { clearInterval(recTimer); recTimer = null; }
+        cancelAnimationFrame(recRaf);
+        if (recAudioCtx) { try { recAudioCtx.close(); } catch (e) {} recAudioCtx = null; }
+        if (recStream) { recStream.getTracks().forEach(function (tr) { tr.stop(); }); recStream = null; }
+        recorder = null; recTapToSend = false; recReleasedWhileWaiting = false;
+        recUi = null; lastHtml = ""; render();
+      }
+      function stopRecording(cancelled) {
+        if (!recorder) { finishRecordingUi(); return; }
+        recCancel = cancelled;
+        if (recorder.state === "recording") recorder.stop();
+        else finishRecordingUi();
+      }
+      function startRecording() {
+        var c = C();
+        if (recUi || recorder) return;
+        if (match && match.kind === "live" && mediaCapable === false) { toast(c.mediaNotOpen); return; }
+        if (match && match.kind === "live" && (!liveChat || conn.status !== "online")) {
+          toast(c.offlineFirst); return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+            typeof MediaRecorder === "undefined") { toast(c.micUnsupported); return; }
+        recCancel = false; recReleasedWhileWaiting = false; recTapToSend = false;
+        recUi = { phase: "waiting", elapsed: 0, cancel: false, peaks: [], tapToSend: false };
+        lastHtml = ""; render();
+        navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true }
+        }).then(function (stream) {
+          if (view !== "chat") {
+            stream.getTracks().forEach(function (tr) { tr.stop(); });
+            recUi = null; lastHtml = ""; render(); return;
+          }
+          recStream = stream;
+          var mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/aac", "audio/ogg;codecs=opus"]
+            .filter(function (tp) {
+              try { return MediaRecorder.isTypeSupported(tp); } catch (e) { return false; }
+            })[0] || "";
+          var rec;
+          try {
+            var opts = { audioBitsPerSecond: 32000 };
+            if (mime) opts.mimeType = mime;
+            rec = new MediaRecorder(stream, opts);
+          } catch (e) {
+            stream.getTracks().forEach(function (tr) { tr.stop(); });
+            recStream = null; recUi = null; toast(C().micUnsupported);
+            lastHtml = ""; render(); return;
+          }
+          recMime = rec.mimeType || mime || "audio/webm";
+          recChunks = []; recPeaks = [];
+          rec.ondataavailable = function (e) { if (e.data.size > 0) recChunks.push(e.data); };
+          rec.onstop = function () {
+            var cancelled = recCancel;
+            var durationSec = Math.max(0, (Date.now() - recStartAt) / 1000);
+            var blob = new Blob(recChunks, { type: recMime });
+            var peaks = resamplePeaks(recPeaks, 28);
+            finishRecordingUi();
+            if (cancelled) return;
+            if (durationSec < 0.6 || blob.size === 0) { toast(C().voiceTooShort); return; }
+            sendMedia("voice", {
+              src: URL.createObjectURL(blob), blob: blob, mime: recMime, size: blob.size,
+              durationSec: Math.min(MAX_VOICE_SEC, Math.max(1, Math.round(durationSec))),
+              durationMs: Math.round(durationSec * 1000), peaks: peaks
+            });
+          };
+          recorder = rec; recStartAt = Date.now();
+          rec.start(250);
+          /* 首次授权期间已松手：转轻点发送，不逼用户一直按着等弹窗。 */
+          recTapToSend = recReleasedWhileWaiting;
+          recUi = { phase: "recording", elapsed: 0, cancel: false, peaks: [], tapToSend: recTapToSend };
+          buzz(24); lastHtml = ""; render();
+          /* 实测波形：AnalyserNode RMS 采样，气泡波形是真声音形状。 */
+          try {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+              var ctx = new Ctx();
+              recAudioCtx = ctx;
+              var source = ctx.createMediaStreamSource(stream);
+              var analyser = ctx.createAnalyser();
+              analyser.fftSize = 256;
+              source.connect(analyser);
+              var buf = new Uint8Array(analyser.fftSize), last = 0;
+              var loop = function (now) {
+                if (!recorder) return;
+                if (now - last > 110) {
+                  last = now;
+                  analyser.getByteTimeDomainData(buf);
+                  var sum = 0;
+                  for (var i = 0; i < buf.length; i++) {
+                    var d = (buf[i] - 128) / 128; sum += d * d;
+                  }
+                  recPeaks.push(Math.min(1, Math.sqrt(sum / buf.length) * 3.4));
+                  if (recPeaks.length > 300) recPeaks.shift();
+                  if (recUi && recUi.phase === "recording") {
+                    recUi.peaks = recPeaks.slice(-36);
+                    paintRecUi();
+                  }
+                }
+                recRaf = requestAnimationFrame(loop);
+              };
+              recRaf = requestAnimationFrame(loop);
+            }
+          } catch (e) { /* 波形采样失败不挡录音，气泡用均匀柱 */ }
+          recTimer = setInterval(function () {
+            var elapsed = (Date.now() - recStartAt) / 1000;
+            if (elapsed >= MAX_VOICE_SEC) { stopRecording(false); return; }
+            if (recUi && recUi.phase === "recording") {
+              recUi.elapsed = elapsed; paintRecUi();
+            }
+          }, 100);
+        }).catch(function () {
+          recUi = null; toast(C().micDenied); lastHtml = ""; render();
+        });
+      }
+      function micPointerDown(e, btn) {
+        e.preventDefault();
+        try { if (btn) btn.setPointerCapture(e.pointerId); } catch (err) {}
+        if (recUi && recUi.phase === "recording" && recTapToSend) { stopRecording(false); return; }
+        recPointer = { id: e.pointerId, startY: e.clientY };
+        startRecording();
+      }
+      function micPointerMove(e) {
+        if (!recPointer || recPointer.id !== e.pointerId || recTapToSend) return;
+        var cancel = recPointer.startY - e.clientY > 72;
+        recCancel = cancel;
+        if (recUi && recUi.cancel !== cancel) {
+          recUi.cancel = cancel; lastHtml = ""; render();
+        }
+      }
+      function micPointerUp(e) {
+        if (!recPointer || recPointer.id !== e.pointerId) return;
+        recPointer = null;
+        if (!recorder) { recReleasedWhileWaiting = true; return; }
+        if (recTapToSend) return;
+        stopRecording(recCancel);
+      }
+      function micPointerCancel() {
+        recPointer = null;
+        if (recorder && !recTapToSend) stopRecording(true);
+        else recReleasedWhileWaiting = true;
       }
 
       /* ---------- 界面小件（与个人版同结构） ---------- */
@@ -15467,10 +16136,12 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         var previewTyping = match.kind === "dkai" && Date.now() < typingUntil;
         var headCard = cardOf(match.favorites[0]);
         var common = match.commonFavorites || [];
-        var html = '<section class="res-chat">' +
+        var html = '<section class="res-chat' + (dragOver ? " is-dragover" : "") + '">' +
+          '<span class="res-chat-depth" aria-hidden="true"></span>' +
+          (dragOver ? '<div class="res-drop-veil" aria-hidden="true">' + c.dropImage + "</div>" : "") +
           '<div class="res-chat-head">' +
           '<button type="button" data-act="back" aria-label="' + esc(c.back) + '" class="res-back">' +
-          '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 2 4 8l6 6" stroke="#c8ccd4" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+          '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 2 4 8l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
           (headCard ? '<img class="res-chat-avatar" src="' + imgOf(headCard) + '" alt="" draggable="false">' : "") +
           '<div class="res-chat-head-copy"><p class="lat res-chat-code">' + esc(match.code) + "</p>" +
           peerStatusHtml(c) +
@@ -15486,19 +16157,35 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         }
         if (!chatLog.length && !(connect && connect.mine)) {
           html += '<div class="res-chat-empty"><p>' + esc(c.chatEmpty(match.favorites[0] || "")) + "</p>" +
-            '<button type="button" class="res-btn" data-act="open-picker" aria-expanded="' + showPicker + '">♪ ' + c.sendSong + "</button></div>";
+            '<button type="button" class="res-btn" data-act="open-picker" aria-expanded="' + attachOpen + '">' +
+            c.sendSomething + "</button></div>";
         }
         var shownLog = chatLog.length > 300 ? chatLog.slice(chatLog.length - 300) : chatLog;
+        var shownFrom = chatLog.length - shownLog.length;
         if (shownLog.length < chatLog.length) {
           html += '<div class="res-chat-sys">' + (lang() === "zh" ? "只显示最近 300 条" : "Showing the latest 300") + "</div>";
         }
-        shownLog.forEach(function (m) {
+        shownLog.forEach(function (m, si) {
+          var i = shownFrom + si;
           var hasSong = !!m.song;
-          html += '<div class="res-msg ' + (m.from === "me" ? "is-me" : "is-them") + (hasSong ? " has-song" : "") + '">' +
+          html += '<div class="res-msg ' + (m.from === "me" ? "is-me" : "is-them") +
+            (hasSong ? " has-song" : "") + (m.image ? " has-image" : "") + (m.voice ? " has-voice" : "") +
+            (i > 0 && chatLog[i - 1] && chatLog[i - 1].from === m.from ? " is-grouped" : "") + '">' +
             (m.from === "them" && match.kind === "dkai"
               ? '<div class="res-msg-tag">' + c.exampleReplyTag + " · " + esc(match.code) + "</div>" : "") +
-            (hasSong ? songRowHtml(m.song.artist, null, true, m.song) : "<p>" + esc(m.text) + "</p>") +
-            (m.from === "me" && m.state && m.state !== "sent"
+            (m.image ? imageBubbleHtml(c, m)
+              : m.voice ? voiceBubbleHtml(c, m)
+              : hasSong ? songRowHtml(m.song.artist, null, true, m.song)
+              : "<p>" + esc(m.text) + "</p>") +
+            (m.from === "me" && (m.image || m.voice) && m.status
+              ? '<p class="res-media-status is-' + m.status + '" role="status"><span>' +
+                (m.status === "sending" ? c.mediaSending
+                  : m.status === "sent" ? c.mediaSent
+                  : m.status === "unconfirmed" ? c.mediaUnconfirmed : c.mediaFailed) + "</span>" +
+                ((m.status === "failed" || m.status === "unconfirmed") && m.blob
+                  ? '<button type="button" data-act="retry-media" data-id="' + esc(m.id) + '">' + c.mediaRetry + "</button>"
+                  : "") + "</p>"
+              : m.from === "me" && m.state && m.state !== "sent"
               ? (m.state === "sending"
                   ? '<div class="res-msg-state">' + c.msgSending + "</div>"
                   : '<button type="button" class="res-msg-state is-retry" data-act="retry-msg" data-id="' + m.id + '">' +
@@ -15509,6 +16196,22 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           html += '<div class="res-msg is-them res-msg-typing" aria-hidden="true"><span class="res-typing-dots"><i></i><i></i><i></i></span></div>';
         }
         html += '<div data-role="chat-end" aria-hidden="true"></div></div>';
+        if (attachOpen && !recUi) {
+          html += '<div class="res-attach" role="group" aria-label="' + esc(c.attach) + '">' +
+            '<button type="button" class="res-attach-tile" data-act="attach-image">' +
+            '<span class="res-attach-icon">' + iconImage() + '</span>' +
+            '<span class="res-attach-name">' + c.attachImage + '</span>' +
+            '<span class="res-attach-sub">' + c.attachImageSub + "</span></button>" +
+            '<button type="button" class="res-attach-tile" data-act="attach-song" aria-expanded="' + showPicker + '">' +
+            '<span class="res-attach-icon">' + iconNote() + '</span>' +
+            '<span class="res-attach-name">' + c.sendSong + '</span>' +
+            '<span class="res-attach-sub">' + c.attachSongSub + "</span></button>" +
+            '<button type="button" class="res-attach-tile res-attach-voice" data-mic="1" aria-label="' +
+            esc(c.attachVoice + " · " + c.holdToTalk) + '">' +
+            '<span class="res-attach-icon">' + iconMic(22) + '</span>' +
+            '<span class="res-attach-name">' + c.attachVoice + '</span>' +
+            '<span class="res-attach-sub">' + c.attachVoiceSub + "</span></button></div>";
+        }
         if (showPicker) {
           html += '<div class="res-song-picker" role="group" aria-label="' + esc(c.sendSong) + '">' +
             [{ label: c.songMine, names: taste ? taste.favorites : [] },
@@ -15528,14 +16231,70 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         if (unreadNew > 0) {
           html += '<button type="button" class="res-new-pill" data-act="jump-new">' + c.newMessages(unreadNew) + "</button>";
         }
-        html += '<div class="res-chat-input is-sticky">' +
-          '<button type="button" class="res-song-toggle' + (showPicker ? " is-open" : "") +
-          '" data-act="toggle-picker" aria-pressed="' + showPicker + '" aria-label="' + esc(c.sendSong) + '">+</button>' +
-          '<input data-role="chat-input" aria-label="' + esc(c.chatTitle) + '" placeholder="' + esc(c.chatPlaceholder) +
-          '" maxlength="500" autocomplete="off">' +
-          '<button type="button" class="res-btn-main res-send-btn" data-act="send" data-role="send-btn" disabled aria-label="' + esc(c.send) + '">➤</button></div>' +
+        html += '<input type="file" accept="image/*" class="res-file-input" data-role="image-file" tabindex="-1" aria-hidden="true">' +
+          '<div class="res-chat-input is-sticky' + (recUi ? " is-recording" : "") +
+          (recUi && recUi.cancel ? " is-cancel" : "") + '">' +
+          '<button type="button" class="res-song-toggle' + (attachOpen ? " is-open" : "") +
+          '" data-act="toggle-picker" aria-pressed="' + attachOpen + '" aria-label="' + esc(c.attach) + '"' +
+          (recUi ? " disabled" : "") + ">+</button>";
+        if (recUi) {
+          html += '<div class="res-rec-bar" role="status" aria-label="' +
+            esc(c.recording + " " + fmtClock(recUi.elapsed)) + '">' +
+            '<span class="res-rec-dot" aria-hidden="true"></span>' +
+            '<span class="lat res-rec-time">' + fmtClock(recUi.elapsed) + "</span>" +
+            '<span class="res-rec-bars" aria-hidden="true">' +
+            resamplePeaks(recUi.peaks, 24).map(function (v) {
+              return '<i style="height:' + Math.round(4 + v * 18) + 'px"></i>';
+            }).join("") + "</span>" +
+            '<span class="res-rec-hint">' +
+            (recUi.phase === "waiting" ? c.micWaiting
+              : recUi.cancel ? c.releaseCancel
+              : recUi.tapToSend ? c.tapToSend : c.releaseToSend) + "</span>" +
+            '<span class="res-rec-progress" aria-hidden="true"><i style="width:' +
+            Math.min(100, (recUi.elapsed / MAX_VOICE_SEC) * 100) + '%"></i></span>' +
+            (recUi.tapToSend && recUi.phase === "recording"
+              ? '<button type="button" class="res-rec-cancel" data-act="rec-cancel" aria-label="' +
+                esc(c.cancel) + '">✕</button>' : "") + "</div>";
+        } else {
+          html += '<input data-role="chat-input" aria-label="' + esc(c.chatTitle) +
+            '" placeholder="' + esc(c.chatPlaceholder) + '" maxlength="500" autocomplete="off">';
+        }
+        html += '<button type="button" class="res-mic-btn' + (recUi ? " is-recording" : "") +
+          '" data-mic="1" aria-label="' + esc(c.holdToTalk) + '" aria-pressed="' + !!recUi + '">' +
+          iconMic(20) + "</button>";
+        if (!recUi && chatDraft.trim()) {
+          html += '<button type="button" class="res-btn-main res-send-btn" data-act="send" data-role="send-btn" aria-label="' +
+            esc(c.send) + '">' + iconSend() + "</button>";
+        }
+        html += "</div>" +
           '<button type="button" class="res-btn res-btn-big res-chat-end" data-act="end-again">' +
-          '<span aria-hidden="true">↻</span> ' + c.endAndAgain + "</button></section>";
+          '<span aria-hidden="true">↻</span> ' + c.endAndAgain + "</button>";
+        if (pendingImage) {
+          html += '<div class="res-media-sheet-wrap" role="dialog" aria-modal="true" aria-label="' +
+            esc(c.imagePreviewTitle) + '">' +
+            '<button type="button" class="res-media-scrim" data-act="image-cancel" aria-label="' +
+            esc(c.cancel) + '"></button>' +
+            '<div class="res-media-sheet"><p class="res-media-sheet-title">' + c.imagePreviewTitle + "</p>" +
+            '<img class="res-media-sheet-img" src="' + esc(pendingImage.src) + '" alt="' + esc(c.imageAlt) +
+            '" draggable="false">' +
+            '<p class="res-media-sheet-note">' +
+            c.imagePreviewNote(Math.max(1, Math.round(pendingImage.size / 1024))) + "</p>" +
+            '<div class="res-media-sheet-actions">' +
+            '<button type="button" class="res-btn" data-act="image-cancel">' + c.cancel + "</button>" +
+            '<button type="button" class="res-btn-main" data-act="image-confirm">' + c.sendImage +
+            "</button></div></div></div>";
+        }
+        if (lightbox) {
+          html += '<div class="res-lightbox" role="dialog" aria-modal="true" aria-label="' + esc(c.imageAlt) + '">' +
+            '<button type="button" class="res-lightbox-close" data-act="lightbox-close" aria-label="' +
+            esc(c.close) + '">✕</button>' +
+            '<div class="res-lightbox-stage' + (lightboxZoom ? " is-zoom" : "") + '">' +
+            '<img src="' + esc(lightbox) + '" alt="' + esc(c.imageAlt) +
+            '" draggable="false" data-act="lightbox-zoom"></div>' +
+            '<a class="res-lightbox-save" href="' + esc(lightbox) +
+            '" download="udg-gacha-image.jpg" target="_blank" rel="noreferrer">' + c.saveImage + "</a></div>";
+        }
+        html += "</section>";
         return html;
       }
 
@@ -15918,6 +16677,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         if (backBtn && backBtn.focus) { try { backBtn.focus({ preventScroll: true }); } catch (e) {} }
       }
       function closeWrap() {
+        stopChatMedia();
         pendingMatchMode = null; unreadNew = 0;
         if (view === "searching") cancelSearch();
         if (liveChat && (view === "chat" || view === "reveal" || view === "connect" || view === "fog")) {
@@ -15936,6 +16696,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         lastFocusEl = null;
       }
       function goBack() {
+        stopChatMedia();
         pendingMatchMode = null;
         if (view === "home") { closeWrap(); return; }
         if (view === "searching") { cancelSearch(); return; }
@@ -15949,8 +16710,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
       }
       function syncSendBtn() {
         var input = colEl.querySelector('[data-role="chat-input"]');
-        var btn = colEl.querySelector('[data-role="send-btn"]');
-        if (input && btn) btn.disabled = !input.value.trim();
+        if (input) chatDraft = input.value;
       }
       var lastTypingSent = 0;
       function sendChat() {
@@ -15975,7 +16735,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           chatLog.push({ from: "me", text: text });
           exampleReply(null);
         }
-        input.value = "";
+        input.value = ""; chatDraft = "";
         lastHtml = ""; render();
         var el = colEl.querySelector('[data-role="chat-input"]');
         if (el) el.focus();
@@ -16019,7 +16779,7 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         } else {
           chatLog.push({ from: "me", song: song });
         }
-        showPicker = false;
+        showPicker = false; attachOpen = false;
         buzz(24);
         if (match.kind === "dkai") exampleReply(name);
         lastHtml = ""; render();
@@ -16253,23 +17013,63 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
         else if (act === "end-again") endAndAgain();
         else if (act === "end-chat") { menuOpen = false; showReport = false; settleChat(); }
         else if (act === "open-picker") {
-          showPicker = true; render();
+          attachOpen = true; lastHtml = ""; render();
           var openInputEl = colEl.querySelector('[data-role="chat-input"]');
           if (openInputEl) openInputEl.scrollIntoView({ block: "end" });
         }
         else if (act === "toggle-picker") {
-          showPicker = !showPicker; render();
-          if (showPicker) {
+          attachOpen = !attachOpen; showPicker = false; lastHtml = ""; render();
+          if (attachOpen) {
             var chatInputEl = colEl.querySelector('[data-role="chat-input"]');
             if (chatInputEl) chatInputEl.scrollIntoView({ block: "end" });
           }
         }
+        else if (act === "attach-image") {
+          var fileEl = colEl.querySelector('[data-role="image-file"]');
+          if (fileEl) fileEl.click();
+        }
+        else if (act === "attach-song") {
+          attachOpen = false; showPicker = true; lastHtml = ""; render();
+          var songInputEl = colEl.querySelector('[data-role="chat-input"]');
+          if (songInputEl) songInputEl.scrollIntoView({ block: "end" });
+        }
+        else if (act === "image-cancel") { pendingImage = null; lastHtml = ""; render(); }
+        else if (act === "image-confirm") {
+          if (pendingImage && sendMedia("image", pendingImage)) {
+            pendingImage = null; lastHtml = ""; render();
+          }
+        }
+        else if (act === "image-open") {
+          var imgMsg = chatLog.filter(function (m) { return m.id === btn.dataset.id && m.image; })[0];
+          if (imgMsg) { lightbox = imgMsg.image.src; lightboxZoom = false; lastHtml = ""; render(); }
+        }
+        else if (act === "lightbox-close") { lightbox = null; lightboxZoom = false; lastHtml = ""; render(); }
+        else if (act === "lightbox-zoom") { lightboxZoom = !lightboxZoom; lastHtml = ""; render(); }
+        else if (act === "voice-toggle") {
+          var voiceMsg = chatLog.filter(function (m) { return m.id === btn.dataset.id && m.voice; })[0];
+          if (voiceMsg) toggleVoice(voiceMsg);
+        }
+        else if (act === "retry-media") {
+          var retryEntry = chatLog.filter(function (m) { return m.id === btn.dataset.id; })[0];
+          if (retryEntry) retryMedia(retryEntry);
+        }
+        else if (act === "rec-cancel") stopRecording(true);
         else if (act === "toggle-report") { showReport = !showReport; render(); }
         else if (act === "report") {
           if (match && match.kind === "live") {
-            var excerpt = chatLog.filter(function (m) { return m.from === "them" && m.text; })
-              .map(function (m) { return m.text; }).join(" / ").slice(0, 500);
-            send({ type: "report", category: btn.dataset.cat, excerpt: excerpt });
+            var excerpt = chatLog.map(function (m) {
+              var who = m.from === "me" ? "我" : match.code;
+              if (m.text) return who + ": " + m.text;
+              if (m.image) return who + ": [图片]";
+              if (m.voice) return who + ": [语音 " + m.voice.durationSec + "秒]";
+              return "";
+            }).filter(Boolean).join(" | ").slice(0, 400);
+            var mediaIds = chatLog.map(function (m) { return m.mediaId; })
+              .filter(Boolean).slice(-5);
+            var reportCmd = { type: "report", category: btn.dataset.cat,
+              excerpt: (match.code + " " + excerpt).slice(0, 500) };
+            if (mediaIds.length) reportCmd.mediaIds = mediaIds;
+            send(reportCmd);
           } else {
             toast(c.reported);
           }
@@ -16397,7 +17197,9 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
           else if (role === "invite") { inviteRaw = e.target.value; }
           else if (role === "chain-search") { chainQuery = e.target.value; lastHtml = ""; render(); }
           else if (role === "chat-input") {
+            var hadDraft = !!chatDraft.trim();
             syncSendBtn();
+            if (!!chatDraft.trim() !== hadDraft) { lastHtml = ""; render(); }
             if (match && match.kind === "live" && liveChat) {
               if (e.target.value.trim() && Date.now() - lastTypingSent > 1500) {
                 lastTypingSent = Date.now();
@@ -16415,6 +17217,88 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
             draft.ageConfirmed = e.target.checked;
             lastHtml = ""; render();
           }
+          if (role === "image-file") {
+            var file = e.target.files && e.target.files[0];
+            e.target.value = "";
+            if (file) processImageFile(file);
+          }
+        });
+        /* 粘贴 / 拖放图片（电脑端与个人版一致） */
+        wrapEl.addEventListener("paste", function (e) {
+          if (view !== "chat" || !e.clipboardData) return;
+          var files = Array.prototype.slice.call(e.clipboardData.files || []);
+          var file = files.filter(function (f) { return f.type.indexOf("image/") === 0; })[0];
+          if (file) { e.preventDefault(); processImageFile(file); }
+        });
+        wrapEl.addEventListener("dragover", function (e) {
+          if (view !== "chat" || !e.dataTransfer) return;
+          var types = Array.prototype.slice.call(e.dataTransfer.types || []);
+          if (types.indexOf("Files") >= 0) {
+            e.preventDefault();
+            if (!dragOver) { dragOver = true; lastHtml = ""; render(); }
+          }
+        });
+        wrapEl.addEventListener("dragleave", function (e) {
+          if (dragOver && !wrapEl.contains(e.relatedTarget)) {
+            dragOver = false; lastHtml = ""; render();
+          }
+        });
+        wrapEl.addEventListener("drop", function (e) {
+          if (view !== "chat" || !e.dataTransfer) return;
+          e.preventDefault();
+          dragOver = false;
+          var files = Array.prototype.slice.call(e.dataTransfer.files || []);
+          var file = files.filter(function (f) { return f.type.indexOf("image/") === 0; })[0];
+          if (file) processImageFile(file);
+          else { lastHtml = ""; render(); }
+        });
+        /* 麦克风手势：按住录、松开发、上滑取消（附件托盘与输入舱同款） */
+        function micBtn(e) {
+          return e.target.closest ? e.target.closest("[data-mic]") : null;
+        }
+        wrapEl.addEventListener("pointerdown", function (e) {
+          var btn = micBtn(e); if (!btn) return;
+          micPointerDown(e, btn);
+        });
+        wrapEl.addEventListener("pointermove", function (e) {
+          if (recPointer) micPointerMove(e);
+        });
+        wrapEl.addEventListener("pointerup", function (e) {
+          if (recPointer) micPointerUp(e);
+        });
+        wrapEl.addEventListener("pointercancel", function () {
+          if (recPointer || recorder) micPointerCancel();
+        });
+        wrapEl.addEventListener("contextmenu", function (e) {
+          if (micBtn(e)) e.preventDefault();
+        });
+        /* 聊天图片加载失败：双入口同一媒体库，先换另一入口，再不行占位 */
+        wrapEl.addEventListener("error", function (e) {
+          var img = e.target;
+          if (!img || img.tagName !== "IMG" || !img.dataset || img.dataset.mediaImg === undefined) return;
+          var src = img.getAttribute("src") || "";
+          var cur = BACKENDS.filter(function (h) { return src.indexOf(h) >= 0; })[0];
+          var other = BACKENDS.filter(function (h) { return src.indexOf(h) < 0; })[0];
+          if (cur && other && !img.dataset.mediaRetried) {
+            img.dataset.mediaRetried = "1";
+            var next = src.replace(cur, other);
+            chatLog.forEach(function (m) {
+              if (m.image && m.image.src === src) m.image.src = next;
+            });
+            if (lightbox === src) lightbox = next;
+            img.src = next;
+          } else {
+            badMediaIds[img.dataset.mediaImg || src] = 1;
+            lastHtml = ""; render();
+          }
+        }, true);
+        wrapEl.addEventListener("keyup", function (e) {
+          var micEl = e.target.closest ? e.target.closest("[data-mic]") : null;
+          if (micEl && (e.key === " " || e.key === "Enter")) {
+            e.preventDefault();
+            if (!recorder) recReleasedWhileWaiting = true;
+            else if (!recTapToSend) stopRecording(recCancel);
+          }
         });
         wrapEl.addEventListener("keydown", function (e) {
           var role = e.target.dataset && e.target.dataset.role;
@@ -16427,6 +17311,18 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
             e.preventDefault();
             var go = colEl.querySelector('[data-act="invite"]');
             if (go) go.click();
+          }
+          var micEl = e.target.closest ? e.target.closest("[data-mic]") : null;
+          if (micEl && (e.key === " " || e.key === "Enter") && !e.repeat) {
+            e.preventDefault();
+            if (recUi && recUi.phase === "recording" && recTapToSend) stopRecording(false);
+            else startRecording();
+          }
+          if (e.key === "Escape" && recorder) stopRecording(true);
+          else if (e.key === "Escape" && lightbox) {
+            lightbox = null; lightboxZoom = false; lastHtml = ""; render();
+          } else if (e.key === "Escape" && pendingImage) {
+            pendingImage = null; lastHtml = ""; render();
           }
           /* 聊天/排队/揭晓中 Esc 不误关整段连接，必须点明确按钮 */
           if (e.key === "Escape" && ["home", "setup", "card", "ended", "book", "chain", "rules"].indexOf(view) >= 0) closeWrap();
@@ -17394,6 +18290,585 @@ body .udg-home .udg-doors button.sync-door .sync-door-no,
 body .udg-home .udg-doors button.sync-door[data-kind] .sync-door-no { color:#8b9099 !important; }
 body .udg-home .udg-doors button.sync-door .sync-door-name { color:#f7f8fa !important; }
 body .udg-home .udg-hero h1>span { color:#dfe3ea !important; -webkit-text-fill-color:#dfe3ea; }
+
+
+/* ============================================================
+   聊天一比一同步个人版（2026-12-26）：深黑灰空间玻璃 + 图片/语音
+   ============================================================ */
+/* ============================================================
+   聊天页深黑灰空间玻璃（2026-12-26 定版：再暗一点、空间感强）
+   头栏浮在最上层、消息区是凹下去的深玻璃舱、气泡分层悬浮：
+   自己银白渐变、对方近黑透明玻璃；输入舱吸底悬浮。
+   全页只用黑白灰，图片/语音/歌卡同一材质。
+   ============================================================ */
+.res-page .res-chat {
+  position: relative; isolation: isolate;
+  padding-bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+}
+.res-page .res-chat-depth {
+  position: absolute; inset: -18px -14px 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(58% 30% at 50% 0%, rgba(255,255,255,.13), transparent 70%),
+    radial-gradient(44% 22% at 88% 34%, rgba(255,255,255,.05), transparent 72%),
+    radial-gradient(70% 18% at 50% 104%, rgba(255,255,255,.07), transparent 74%),
+    linear-gradient(180deg, rgba(16,17,20,.24), rgba(4,4,5,.5) 78%);
+  filter: blur(2px);
+}
+.res-page .res-drop-veil {
+  position: absolute; inset: 0; z-index: 40; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  border: 1.5px dashed rgba(255,255,255,.65); border-radius: 28px;
+  background: rgba(4,4,5,.62); color: #f7f8fa;
+  font-size: 15px; font-weight: 800; letter-spacing: .18em;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+/* 头栏：悬浮玻璃层，滚动时吸顶 */
+.res-page .res-chat-head {
+  position: sticky; z-index: 20;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  border-color: rgba(255,255,255,.2); border-radius: 26px;
+  background:
+    radial-gradient(80% 140% at 12% 0%, rgba(255,255,255,.14), transparent 58%),
+    linear-gradient(160deg, rgba(255,255,255,.11), rgba(255,255,255,.035) 48%, rgba(0,0,0,.34)),
+    linear-gradient(180deg, rgba(24,25,30,.62), rgba(7,7,9,.68));
+  -webkit-backdrop-filter: blur(26px) saturate(1.45) brightness(1.05);
+  backdrop-filter: blur(26px) saturate(1.45) brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(0,0,0,.55),
+    inset 1px 0 0 rgba(255,255,255,.08),
+    0 28px 60px rgba(0,0,0,.62), 0 6px 18px rgba(0,0,0,.45);
+}
+.res-page .res-chat-avatar {
+  border-color: rgba(255,255,255,.72);
+  box-shadow: 0 14px 30px rgba(0,0,0,.6), 0 0 24px rgba(255,255,255,.16),
+    inset 0 1px 0 rgba(255,255,255,.5);
+}
+.res-page .res-chat-code { color: #ffffff; }
+.res-page .res-chat-head .res-peer-status { color: #b4bac4; }
+.res-page .res-chat-head .res-live-dot {
+  background: #ffffff; box-shadow: 0 0 10px rgba(255,255,255,.85);
+}
+.res-page .res-chat-common {
+  border-color: rgba(255,255,255,.3); color: #eef0f4;
+  background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04) 55%, rgba(0,0,0,.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3);
+}
+/* 消息舱：凹陷深玻璃，顶部透光、底部沉黑，地面反光 */
+.res-page .res-chat-list {
+  position: relative; overflow: hidden;
+  min-height: min(44dvh, 480px);
+  margin-top: 14px; padding: 20px 14px 22px; border-radius: 30px;
+  border: 1px solid rgba(255,255,255,.12);
+  background:
+    radial-gradient(72% 34% at 50% -6%, rgba(255,255,255,.1), transparent 70%),
+    radial-gradient(90% 26% at 50% 112%, rgba(255,255,255,.055), transparent 74%),
+    linear-gradient(168deg, rgba(255,255,255,.05), rgba(255,255,255,.012) 42%, rgba(0,0,0,.3)),
+    linear-gradient(180deg, rgba(17,18,22,.66), rgba(5,5,6,.78));
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.18), inset 0 24px 44px rgba(255,255,255,.025),
+    inset 0 -34px 54px rgba(0,0,0,.55), inset 1px 0 0 rgba(255,255,255,.05),
+    0 36px 80px rgba(0,0,0,.58);
+}
+.res-page .res-chat-list > * { position: relative; z-index: 1; }
+.res-page .res-chat.is-dragover .res-chat-list { border-color: rgba(255,255,255,.55); }
+.res-page .res-chat-sys {
+  justify-self: center; padding: 5px 14px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.16); color: #a9aeb8;
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(0,0,0,.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+}
+.res-page .res-chat-empty {
+  margin-top: 7dvh;
+  border-color: rgba(255,255,255,.3); color: #c3c8d1;
+  background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02) 55%, rgba(0,0,0,.3));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 18px 40px rgba(0,0,0,.45);
+}
+.res-page .res-chat-empty .res-btn {
+  border-color: rgba(255,255,255,.4); color: #101114; font-weight: 800;
+  background: linear-gradient(180deg, #ffffff, #d7dae0 58%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 14px 32px rgba(0,0,0,.5);
+}
+/* 气泡分层（2026-12-26 再优化：不突兀）：
+   自己不再用整块银白——深黑舱里像贴了张白纸。改雾面石墨银玻璃，
+   比对方的近黑玻璃亮一档、边线清楚一点，靠明暗差和左右位置区分，
+   文字/语音/歌卡同一材质；图片干脆去掉气泡背景，只留图片本身。 */
+.res-page .res-chat-list { gap: 12px; align-content: start; }
+.res-page .res-msg {
+  max-width: min(76%, 480px); padding: 10px 14px; border-radius: 20px;
+  overflow-wrap: anywhere; word-break: break-word;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3),
+    0 10px 24px rgba(0,0,0,.38);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+.res-page .res-msg > p { margin: 0; white-space: pre-wrap; }
+.res-page .res-msg.is-me {
+  background:
+    radial-gradient(90% 130% at 88% 0%, rgba(255,255,255,.14), transparent 58%),
+    linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.06) 52%, rgba(0,0,0,.2)),
+    linear-gradient(180deg, rgba(64,68,78,.72), rgba(35,37,44,.78));
+  border-color: rgba(255,255,255,.27); color: #f4f5f7;
+  border-bottom-right-radius: 8px;
+}
+.res-page .res-msg.is-them {
+  background:
+    radial-gradient(90% 130% at 10% 0%, rgba(255,255,255,.09), transparent 58%),
+    linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02) 52%, rgba(0,0,0,.3)),
+    linear-gradient(180deg, rgba(25,26,31,.56), rgba(9,9,11,.64));
+  border-color: rgba(255,255,255,.14); color: #eceef2;
+  border-bottom-left-radius: 8px;
+}
+/* 同一个人连发：收紧间距、贴合一侧收圆角，读起来是一组而不是一排砖 */
+.res-page .res-msg.is-grouped { margin-top: -7px; }
+.res-page .res-msg.is-me.is-grouped { border-top-right-radius: 8px; }
+.res-page .res-msg.is-them.is-grouped { border-top-left-radius: 8px; }
+.res-page .res-msg-tag { color: #a9aeb8; }
+/* 图片消息：无气泡背景、无亮框，图片圆角贴合原比例，状态字落在图下 */
+.res-page .res-msg.has-image {
+  padding: 0; max-width: min(74%, 252px);
+  background: transparent; border-color: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.res-page .res-msg.has-voice { padding: 9px 12px; }
+.res-page .res-msg.has-song { width: min(320px, 86%); padding: 10px 12px; }
+.res-page .res-song-work { color: var(--dim); }
+.res-page .res-msg .res-song-work { color: #b4bac4; }
+.res-page .res-msg .res-song.is-rich img {
+  border-color: rgba(255,255,255,.28);
+  box-shadow: 0 8px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.res-page .res-msg.is-me .res-song-link {
+  background: linear-gradient(180deg, #ffffff, #c9ced7 62%, #9aa0ab);
+  color: #101114; border-color: rgba(255,255,255,.5);
+}
+.res-page .res-typing-dots i {
+  background: linear-gradient(180deg, #ffffff, #9aa0ab);
+  box-shadow: 0 0 8px rgba(255,255,255,.5);
+}
+/* 图片气泡与送达状态 */
+.res-page .res-image-btn {
+  display: block; max-width: 100%; padding: 0; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.16); border-radius: 18px;
+  background: rgba(255,255,255,.04); cursor: zoom-in;
+  box-shadow: 0 12px 28px rgba(0,0,0,.42);
+}
+.res-page .res-image-btn img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+}
+.res-page .res-image-bad {
+  margin: 0; padding: 12px 14px; border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.14); color: #a9aeb8; font-size: 12.5px;
+  background: linear-gradient(180deg, rgba(25,26,31,.56), rgba(9,9,11,.64));
+}
+.res-page .res-media-status {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  margin: 5px 2px 0; font-size: 10.5px; letter-spacing: .04em;
+  color: rgba(255,255,255,.58);
+}
+.res-page .res-msg.has-image .res-media-status { color: #8f959f; padding-right: 2px; }
+.res-page .res-media-status button {
+  font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px;
+}
+/* 语音气泡：播放钮 + 波形 + 秒数 */
+.res-page .res-voice {
+  display: flex; align-items: center; gap: 10px; max-width: 100%;
+  padding: 3px 2px; border: 0; background: transparent; color: inherit;
+  text-align: left; cursor: pointer;
+}
+.res-page .res-voice-play {
+  flex: none; width: 34px; height: 34px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 8px 18px rgba(0,0,0,.42);
+}
+.res-page .res-msg.is-me .res-voice-play,
+.res-page .res-msg.is-them .res-voice-play {
+  background: linear-gradient(180deg, #ffffff, #c9ced7 62%, #9aa0ab); color: #101114;
+}
+.res-page .res-voice-bars {
+  flex: 1; min-width: 0; height: 26px;
+  display: flex; align-items: center; gap: 2.5px; overflow: hidden;
+}
+.res-page .res-voice-bars i {
+  flex: 1; min-width: 2px; border-radius: 999px;
+  background: currentColor; opacity: .3; transition: opacity .18s ease;
+}
+.res-page .res-voice-bars i.is-played { opacity: .95; }
+.res-page .res-voice-sec { flex: none; font-size: 12px; font-weight: 700; opacity: .75; }
+/* 附件托盘：图片 / 歌卡 / 语音三块深玻璃 */
+.res-page .res-attach {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
+}
+.res-page .res-attach-tile {
+  display: grid; justify-items: center; gap: 3px;
+  padding: 16px 6px 13px; border-radius: 22px; color: #f2f4f7;
+  border: 1px solid rgba(255,255,255,.18);
+  background:
+    radial-gradient(90% 120% at 50% 0%, rgba(255,255,255,.12), transparent 60%),
+    linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03) 50%, rgba(0,0,0,.32)),
+    linear-gradient(180deg, rgba(24,25,30,.55), rgba(7,7,9,.62));
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 0 -1px 0 rgba(0,0,0,.45),
+    0 22px 46px rgba(0,0,0,.52);
+  transition: transform .16s ease, border-color .16s ease;
+  animation: resGlassIn .42s cubic-bezier(.16,.84,.24,1) backwards;
+}
+.res-page .res-attach-tile:nth-child(2) { animation-delay: .05s; }
+.res-page .res-attach-tile:nth-child(3) { animation-delay: .1s; }
+.res-page .res-attach-tile:active { transform: scale(.95); border-color: rgba(255,255,255,.6); }
+.res-page .res-attach-voice {
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.res-page .res-attach-icon {
+  width: 46px; height: 46px; border-radius: 999px; margin-bottom: 4px;
+  display: flex; align-items: center; justify-content: center; color: #101114;
+  background: linear-gradient(180deg, #ffffff, #d7dae0 58%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 12px 26px rgba(0,0,0,.5),
+    0 0 22px rgba(255,255,255,.14);
+}
+.res-page .res-attach-name { font-size: 15px; font-weight: 800; letter-spacing: .06em; }
+.res-page .res-attach-sub { font-size: 11px; color: #9aa0aa; white-space: nowrap; }
+/* 歌卡选择器同步黑白灰 */
+.res-page .res-song-group-label { color: #9aa0aa; }
+.res-page .res-song-card {
+  border-color: rgba(255,255,255,.22);
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.025) 52%, rgba(0,0,0,.34)),
+    linear-gradient(180deg, rgba(22,23,28,.6), rgba(7,7,9,.66));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 16px 34px rgba(0,0,0,.5);
+}
+.res-page .res-song-card:active { border-color: rgba(255,255,255,.8); }
+.res-page .res-song-card-name { color: #f2f4f7; }
+.res-page .res-song-card-work { color: #9aa0aa; }
+@media (hover: hover) {
+  .res-page .res-song-card:hover { border-color: rgba(255,255,255,.6); }
+  .res-page .res-attach-tile:hover { border-color: rgba(255,255,255,.5); }
+}
+/* 输入舱：吸底悬浮深玻璃 */
+.res-page .res-chat-input.is-sticky {
+  bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  margin-top: 14px; padding: 7px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.2);
+  background:
+    radial-gradient(70% 160% at 18% 0%, rgba(255,255,255,.13), transparent 60%),
+    linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03) 48%, rgba(0,0,0,.34)),
+    linear-gradient(180deg, rgba(24,25,30,.66), rgba(6,6,8,.74));
+  -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(1.45) brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(0,0,0,.55),
+    0 30px 64px rgba(0,0,0,.66), 0 8px 22px rgba(0,0,0,.45);
+}
+.res-page .res-chat-input.is-sticky input {
+  min-width: 0; border: 1px solid transparent; border-radius: 999px;
+  padding: 12px 16px; font-size: 16px; color: #ffffff;
+  background: rgba(255,255,255,.055);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), inset 0 2px 8px rgba(0,0,0,.35);
+}
+.res-page .res-chat-input.is-sticky input::placeholder { color: #8b9099; }
+.res-page .res-chat-input.is-sticky input:focus {
+  outline: none; border-color: rgba(255,255,255,.55);
+  box-shadow: 0 0 0 3px rgba(255,255,255,.14), inset 0 2px 8px rgba(0,0,0,.3);
+}
+.res-page .res-song-toggle, .res-page .res-mic-btn {
+  flex: none; width: 46px; height: 46px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.26); color: #f2f4f7;
+  background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 52%, rgba(0,0,0,.28));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 12px 26px rgba(0,0,0,.48);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.res-page .res-song-toggle { font-size: 22px; line-height: 1; }
+.res-page .res-song-toggle.is-open {
+  transform: rotate(45deg); color: #101114; border-color: rgba(255,255,255,.75);
+  background: linear-gradient(180deg, #ffffff, #c9ced7 62%, #9aa0ab);
+}
+.res-page .res-song-toggle:disabled { opacity: .4; }
+.res-page .res-mic-btn {
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.res-page .res-mic-btn.is-recording {
+  color: #101114; border-color: rgba(255,255,255,.85); transform: scale(1.1);
+  background: linear-gradient(180deg, #ffffff, #d7dae0 58%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 16px 36px rgba(0,0,0,.55),
+    0 0 34px rgba(255,255,255,.35);
+}
+.res-page .res-send-btn {
+  flex: none; width: 46px; height: 46px; padding: 0; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  color: #101114; border: 1px solid rgba(255,255,255,.65);
+  background: linear-gradient(180deg, #ffffff, #dde0e6 56%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 14px 32px rgba(0,0,0,.52),
+    0 0 24px rgba(255,255,255,.18);
+  animation: resGlassIn .3s cubic-bezier(.16,.84,.24,1) backwards;
+}
+.res-page .res-file-input {
+  position: absolute; width: 1px; height: 1px; opacity: 0;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+/* 录音条：实时波形 + 计时 + 上滑取消 */
+.res-page .res-rec-bar {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 9px; padding: 4px 8px 8px;
+}
+.res-page .res-rec-dot {
+  flex: none; width: 9px; height: 9px; border-radius: 999px;
+  background: #ffffff; box-shadow: 0 0 12px rgba(255,255,255,.9);
+  animation: resRecPulse 1.1s ease-in-out infinite;
+}
+@keyframes resRecPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: .55; }
+}
+.res-page .res-chat-input.is-cancel .res-rec-dot {
+  background: transparent; border: 2px solid #ffffff; box-shadow: none;
+}
+.res-page .res-rec-time { flex: none; font-size: 13px; font-weight: 800; color: #ffffff; }
+.res-page .res-rec-bars {
+  flex: 1; min-width: 0; height: 24px; overflow: hidden;
+  display: flex; align-items: center; gap: 2px;
+}
+.res-page .res-rec-bars i {
+  flex: 1; min-width: 2px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff, #9aa0ab); opacity: .85;
+}
+.res-page .res-rec-hint {
+  flex: none; max-width: 118px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 11.5px; color: #b4bac4;
+}
+.res-page .res-chat-input.is-cancel { border-color: rgba(255,255,255,.65); }
+.res-page .res-chat-input.is-cancel .res-rec-hint { color: #ffffff; font-weight: 800; }
+.res-page .res-rec-progress {
+  position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px;
+  border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden;
+}
+.res-page .res-rec-progress i {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255,255,255,.45), #ffffff);
+}
+.res-page .res-rec-cancel {
+  flex: none; width: 30px; height: 30px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.35); color: #f2f4f7; font-size: 12px;
+  background: rgba(255,255,255,.07);
+}
+/* 结束 · 换一个：深玻璃大按钮 */
+.res-page .res-chat-end {
+  margin-top: 12px; border-radius: 999px; letter-spacing: .14em;
+  border: 1px solid rgba(255,255,255,.24); color: #f2f4f7;
+  background:
+    radial-gradient(80% 160% at 50% 0%, rgba(255,255,255,.11), transparent 62%),
+    linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03) 50%, rgba(0,0,0,.32)),
+    linear-gradient(180deg, rgba(24,25,30,.55), rgba(7,7,9,.62));
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 22px 48px rgba(0,0,0,.54);
+}
+.res-page .res-chat-end:active { transform: scale(.975); border-color: rgba(255,255,255,.6); }
+/* 图片预览层与大图层 */
+.res-page .res-media-sheet-wrap, .res-page .res-lightbox {
+  position: fixed; inset: 0; z-index: 80;
+}
+.res-page .res-media-scrim {
+  position: absolute; inset: 0; width: 100%;
+  background: rgba(3,3,4,.68);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.res-page .res-media-sheet {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  width: min(440px, 92vw); padding: 18px; border-radius: 28px;
+  border: 1px solid rgba(255,255,255,.24); color: #f2f4f7;
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(255,255,255,.12), transparent 66%),
+    linear-gradient(165deg, rgba(255,255,255,.1), rgba(255,255,255,.03) 50%, rgba(0,0,0,.36)),
+    linear-gradient(180deg, rgba(26,27,32,.78), rgba(6,6,8,.86));
+  -webkit-backdrop-filter: blur(28px) saturate(1.45);
+  backdrop-filter: blur(28px) saturate(1.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 40px 90px rgba(0,0,0,.7);
+  animation: resSheetIn .38s cubic-bezier(.16,.84,.24,1) both;
+}
+@keyframes resSheetIn {
+  from { opacity: .3; transform: translate(-50%, 26px) scale(.98); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.res-page .res-media-sheet-title {
+  margin: 0 0 12px; text-align: center;
+  font-size: 16px; font-weight: 800; letter-spacing: .08em; color: #ffffff;
+}
+.res-page .res-media-sheet-img {
+  /* 按原比例居中，不撑满宽度留黑边：竖图窄、横图宽，背景不抢戏 */
+  display: block; width: auto; max-width: 100%; height: auto; max-height: 52dvh;
+  margin: 0 auto; object-fit: contain;
+  border-radius: 18px; background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 18px 40px rgba(0,0,0,.5);
+}
+.res-page .res-media-sheet-note {
+  margin: 12px 0 0; text-align: center; font-size: 12px; color: #a9aeb8;
+}
+.res-page .res-media-sheet-actions {
+  display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 16px;
+}
+.res-page .res-media-sheet-actions .res-btn {
+  border-color: rgba(255,255,255,.28); color: #f2f4f7; border-radius: 999px;
+  background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(0,0,0,.26));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32);
+}
+.res-page .res-media-sheet-actions .res-btn-main {
+  border-radius: 999px; color: #101114; font-weight: 800;
+  border: 1px solid rgba(255,255,255,.65);
+  background: linear-gradient(180deg, #ffffff, #dde0e6 56%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 16px 36px rgba(0,0,0,.55);
+}
+.res-page .res-lightbox {
+  background: rgba(3,3,4,.94);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.res-page .res-lightbox-stage {
+  position: absolute; inset: calc(64px + env(safe-area-inset-top, 0px)) 14px
+    calc(88px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  display: flex; align-items: center; justify-content: center; overflow: auto;
+}
+.res-page .res-lightbox-stage img {
+  max-width: 100%; max-height: 100%; border-radius: 16px; cursor: zoom-in;
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 40px 90px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.3);
+  transition: transform .3s cubic-bezier(.16,.84,.24,1);
+}
+.res-page .res-lightbox-stage.is-zoom img { transform: scale(1.9); cursor: zoom-out; }
+.res-page .res-lightbox-close {
+  position: absolute; z-index: 2;
+  top: calc(14px + env(safe-area-inset-top, 0px)); right: 16px;
+  width: 42px; height: 42px; border-radius: 999px; color: #f2f4f7; font-size: 15px;
+  border: 1px solid rgba(255,255,255,.32);
+  background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(0,0,0,.3));
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 14px 32px rgba(0,0,0,.55);
+}
+.res-page .res-lightbox-save {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  padding: 12px 30px; border-radius: 999px;
+  color: #101114; font-size: 14px; font-weight: 800; letter-spacing: .1em;
+  border: 1px solid rgba(255,255,255,.65);
+  background: linear-gradient(180deg, #ffffff, #dde0e6 56%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 18px 40px rgba(0,0,0,.6);
+}
+/* 聊天抽屉（举报/拉黑）同步深黑灰 */
+.res-page .res-drawer {
+  background:
+    radial-gradient(80% 40% at 100% 0%, rgba(255,255,255,.1), transparent 66%),
+    linear-gradient(200deg, rgba(28,29,34,.97), rgba(6,6,8,.98));
+  border-left-color: rgba(255,255,255,.2);
+}
+.res-page .res-drawer-head { color: #ffffff; }
+.res-page .res-drawer-head button {
+  border-color: rgba(255,255,255,.3); color: #f2f4f7;
+  background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(0,0,0,.26));
+}
+.res-page .res-drawer-item {
+  border-color: rgba(255,255,255,.2); color: #f2f4f7;
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.025) 55%, rgba(0,0,0,.3));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+.res-page .res-drawer-item.is-danger { color: #d8a7ad; border-color: rgba(216,167,173,.4); }
+.res-page .res-chip {
+  border-color: rgba(255,255,255,.3); color: #f2f4f7;
+  background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(0,0,0,.26));
+}
+/* 焦点环与降级 */
+.res-page .res-chat button:focus-visible, .res-page .res-chat a:focus-visible,
+.res-page .res-drawer button:focus-visible {
+  outline: 2px solid rgba(255,255,255,.9); outline-offset: 2px;
+}
+@media (max-width: 639px) {
+  .res-page .res-chat-list { padding: 16px 10px 18px; border-radius: 26px; }
+  .res-page .res-msg { max-width: 84%; }
+  .res-page .res-msg.has-image { max-width: min(76%, 252px); }
+  .res-page .res-msg.has-song { width: min(320px, 90%); }
+  .res-page .res-attach-sub { font-size: 10.5px; }
+  .res-page .res-rec-hint { max-width: 86px; }
+  .res-page .res-chat-head, .res-page .res-chat-list {
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .res-page .res-chat-head, .res-page .res-chat-list,
+  .res-page .res-chat-input.is-sticky, .res-page .res-attach-tile,
+  .res-page .res-chat-end, .res-page .res-media-sheet {
+    background: linear-gradient(180deg, rgba(30,31,37,.98), rgba(7,7,9,.99));
+  }
+  .res-page .res-msg.is-them { background: rgba(255,255,255,.09); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .res-page .res-rec-dot, .res-page .res-attach-tile,
+  .res-page .res-media-sheet, .res-page .res-send-btn { animation: none; }
+  .res-page .res-attach-tile, .res-page .res-mic-btn,
+  .res-page .res-song-toggle, .res-page .res-lightbox-stage img { transition: none; }
+}
+/* 公开版适配：盖过性能层对聊天玻璃的模糊封顶，数值与个人版一致；
+   气泡状态字与新消息丸同步黑白灰（原金色退场）。 */
+.res-page .res-chat-head {
+  -webkit-backdrop-filter: blur(26px) saturate(1.45) brightness(1.05) !important;
+  backdrop-filter: blur(26px) saturate(1.45) brightness(1.05) !important;
+}
+.res-page .res-chat-list {
+  -webkit-backdrop-filter: blur(22px) saturate(1.35) !important;
+  backdrop-filter: blur(22px) saturate(1.35) !important;
+}
+.res-page .res-chat-input.is-sticky {
+  -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(1.05) !important;
+  backdrop-filter: blur(28px) saturate(1.45) brightness(1.05) !important;
+}
+.res-page .res-msg {
+  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  backdrop-filter: blur(16px) saturate(1.3) !important;
+}
+.res-page .res-msg.has-image {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.res-page .res-attach-tile, .res-page .res-chat-end {
+  -webkit-backdrop-filter: blur(20px) saturate(1.4) !important;
+  backdrop-filter: blur(20px) saturate(1.4) !important;
+}
+.res-page .res-song-card {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+@media (max-width: 639px) {
+  .res-page .res-chat-head, .res-page .res-chat-list {
+    -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+    backdrop-filter: blur(18px) saturate(1.4) !important;
+  }
+}
+.res-page .res-chat-head .res-back, .res-page .res-chat-head .res-menu-btn {
+  border-color: rgba(255,255,255,.24); color: #f2f4f7;
+  background: linear-gradient(160deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 48%, rgba(0,0,0,.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(0,0,0,.4),
+    0 12px 28px rgba(0,0,0,.42);
+}
+.res-page .res-msg-state { color: rgba(255,255,255,.58); }
+.res-page button.res-msg-state { color: #eef0f4; }
+/* 流畅度：同频专区打开时首页在不透明层下，暂停它的动画省 GPU；
+   长聊天离屏气泡跳过布局绘制，滚到再画，材质与画质不变。 */
+body.udg-live-open > *:not(.res-wrap):not(.udg-live-toast),
+body.udg-live-open > *:not(.res-wrap):not(.udg-live-toast) * {
+  animation-play-state: paused !important;
+}
+.res-page .res-msg { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.res-page .res-msg.has-image { contain-intrinsic-size: auto 240px; }
+/* 安装横幅出现时给页面留底部空间：同频入口能滚到横幅上方，不被盖住 */
+body:has(> .udg-app-banner.is-in) { padding-bottom: 196px; }
+.res-entry { scroll-margin-bottom: 210px; }
+.res-page .res-new-pill {
+  border-color: rgba(255,255,255,.65); color: #101114;
+  background: linear-gradient(180deg, #ffffff, #dde0e6 56%, #aeb4bf);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 14px 34px rgba(0,0,0,.55);
+}
 
 </style>
 </body>
