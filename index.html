@@ -24,7 +24,7 @@
     <link rel="dns-prefetch" href="https://m.music.163.com" />
     <link rel="dns-prefetch" href="https://y.music.163.com" />
     <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="assets/fonts/archivo-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- 斜体字不预载：首屏带宽先给主卡与正文字，斜体按需 swap 进来 --> 
     <style>
       /* 字体全部自托管：一支 Archivo 可变字体管西文，中文按站内用字子集化，
          签名卡面三支展示字保留。微信 / 大陆 / 离线打开，字标都不再塌。 */
@@ -299,9 +299,10 @@
         function mirror() {
           try {
             var cur = window.localStorage.getItem(KEY);
-            if (cur && cur !== last && valid(cur)) {
-              window.localStorage.setItem(BAK, cur);
+            /* 先比字符串，没变就不 JSON.parse 全存档（4 秒一轮） */
+            if (cur && cur !== last) {
               last = cur;
+              if (valid(cur)) window.localStorage.setItem(BAK, cur);
             }
           } catch (e) {}
         }
@@ -340,7 +341,7 @@
     </script>
     <style>
       /* 卡带小图图集（2026-12-25 文件数治理）：168 张 cards-sm 小图合并为
-         4 张图集（每张 7 列 x 6 行、格 140x196，由 cards-md 按卡带原裁切
+         4 张图集（每张 7 列 x 6 行、格 120x168（2026-12-25 性能瘦身），由 cards-md 按卡带原裁切
          object-fit:cover / 50% 14% 预裁），总文件数从 536 降到 372，
          回到公开分享 500 上限内。仍用 img 元素承载（透明占位 src +
          图集背景取格），四门卡带与入口条的尺寸、滤镜、动画、悬停
@@ -377,29 +378,94 @@
           var j = i % 42;
           var x = ((j % 7) / 6 * 100).toFixed(3);
           var y = (Math.floor(j / 7) / 5 * 100).toFixed(3);
+          /* 背景图不吃 loading=lazy：直接写 background-image 会让
+             4 张图集在首屏和主卡抢带宽。先只挂 data-udg-bg，
+             进视口（入口条）或空闲兜底（四门）时才真正下载。 */
           return '<img class="udg-sprite ' + cls + '" data-udg-sheet="' + sheet +
-            '" data-udg-slug="' + slug + '" style="' + style +
-            'background-image:url(assets/cards-atlas-' + sheet + '.jpg);background-position:' +
+            '" data-udg-slug="' + slug + '" data-udg-bg="assets/cards-atlas-' + sheet +
+            '.jpg" style="' + style + 'background-position:' +
             x + '% ' + y + '%" src="' + BLANK +
             '" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
         };
-        function watch() {
-          for (var s = 0; s < 4; s++) (function (sheet) {
+        var sheetState = {}; /* sheet -> 1 已确认可下 / -1 失败走单图 */
+        function activate(el) {
+          var bg = el.getAttribute("data-udg-bg");
+          if (!bg) return;
+          el.removeAttribute("data-udg-bg");
+          var sheet = el.getAttribute("data-udg-sheet");
+          if (failed[sheet]) { toSingle(el); return; }
+          el.style.backgroundImage = "url(" + bg + ")";
+          if (!sheetState[sheet]) {
+            sheetState[sheet] = 1;
             var im = new Image();
+            try { im.fetchPriority = "low"; } catch (e) {}
             im.onerror = function () {
               failed[sheet] = 1;
               document.querySelectorAll('img.udg-sprite[data-udg-sheet="' + sheet + '"]')
-                .forEach(function (el) {
-                  el.classList.remove("udg-sprite");
-                  el.style.backgroundImage = "none";
-                  el.src = "assets/cards-md/" + el.getAttribute("data-udg-slug") + ".jpg";
-                });
+                .forEach(toSingle);
             };
-            im.src = "assets/cards-atlas-" + sheet + ".jpg";
-          })(s);
+            im.src = bg;
+          }
         }
-        if (document.readyState === "complete") setTimeout(watch, 0);
-        else window.addEventListener("load", function () { setTimeout(watch, 0); }, { once: true });
+        function toSingle(el) {
+          el.classList.remove("udg-sprite");
+          el.removeAttribute("data-udg-bg");
+          el.style.backgroundImage = "none";
+          el.src = "assets/cards-md/" + el.getAttribute("data-udg-slug") + ".jpg";
+        }
+        function activateAll() {
+          document.querySelectorAll("img.udg-sprite[data-udg-bg]").forEach(activate);
+        }
+        /* 入口条小脸横跨 4 张图集：首屏先让主卡/标题/按钮，
+           load 后 600ms 再点亮小脸，不和主卡抢第一口带宽。 */
+        var entryReady = false, entryQueue = [];
+        function releaseEntry() {
+          entryReady = true;
+          entryQueue.splice(0).forEach(activate);
+        }
+        if (document.readyState === "complete") setTimeout(releaseEntry, 600);
+        else window.addEventListener("load", function () { setTimeout(releaseEntry, 600); }, { once: true });
+        setTimeout(releaseEntry, 8000);
+        var io = ("IntersectionObserver" in window)
+          ? new IntersectionObserver(function (entries) {
+              entries.forEach(function (e) {
+                if (!e.isIntersecting) return;
+                io.unobserve(e.target);
+                if (!entryReady && e.target.closest && e.target.closest(".res-entry-strip")) {
+                  entryQueue.push(e.target); return;
+                }
+                activate(e.target);
+              });
+            }, { rootMargin: "300px 0px" })
+          : null;
+        var scanQueued = false;
+        function scan() {
+          scanQueued = false;
+          var els = document.querySelectorAll("img.udg-sprite[data-udg-bg]:not([data-udg-seen])");
+          els.forEach(function (el) {
+            el.setAttribute("data-udg-seen", "1");
+            if (io) io.observe(el); else activate(el);
+          });
+        }
+        function queueScan() {
+          if (scanQueued) return; scanQueued = true;
+          requestAnimationFrame(scan);
+        }
+        function arm() {
+          if (!document.body) { setTimeout(arm, 30); return; }
+          scan();
+          new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
+          /* 兜底：load 后空闲时把剩余图集点亮，用户滚到四门前
+             已经备好；观察器万一没触发也不留黑框。 */
+          var idle = function () {
+            if (window.requestIdleCallback) requestIdleCallback(activateAll, { timeout: 4000 });
+            else setTimeout(activateAll, 1200);
+          };
+          if (document.readyState === "complete") setTimeout(idle, 2500);
+          else window.addEventListener("load", function () { setTimeout(idle, 2500); }, { once: true });
+          setTimeout(activateAll, 12000);
+        }
+        arm();
       })();
     </script>
   </head>
@@ -2208,7 +2274,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         function loop(ms) {
           if (document.hidden) { raf = 0; return; }
           raf = requestAnimationFrame(loop);
-          if (ms - last < 15) return;
+          /* 手机静态流场 30fps：漂移很慢，肉眼无差，省一半绘制 */
+          if (ms - last < (Math.min(window.innerWidth, window.innerHeight) < 700 ? 32 : 15)) return;
           last = ms; draw(ms / 1000);
         }
         resize(); window.addEventListener("resize", resize);
@@ -2428,12 +2495,17 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         document.addEventListener("visibilitychange", function () { running = !document.hidden; if (running) loop(); });
         function loop() {
           if (!running) return;
+          /* 聊天/匹配层盖满全屏时背景看不见：停渲染，500ms 探一次，
+             关掉立刻恢复；不为看不见的 3D 烧 GPU。 */
+          if (document.body.classList.contains("udg-live-open")) {
+            setTimeout(loop, 500); tPrev = performance.now(); return;
+          }
           requestAnimationFrame(loop);
           var nowMs = performance.now(), dt = Math.min((nowMs - tPrev) / 1000, 0.05), t = (nowMs - tStart) / 1000; tPrev = nowMs;
           /* 真卡先降像素比和远景数量，还卡再把环境场景降到 30fps，
              粒子流场永远不整层消失，慢速漂移 30fps 肉眼无差。 */
           if (downgraded < 2 && dt > 0.034 && t > 1.5) {
-            if (++slowFrames > 45) {
+            if (++slowFrames > 24) {
               slowFrames = 0; downgraded++;
               if (downgraded === 1) {
                 renderer.setPixelRatio(mobile ? 1 : 1.25);
@@ -2807,14 +2879,21 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (window.THREE) { done(); return; }
         var cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
         var conn = navigator.connection || {};
-        if (reduced || cores <= 2 || mem <= 2 || conn.saveData || /(^|-)[23]g$/.test(conn.effectiveType || "")) { done(); return; }
+        if (reduced || cores <= 2 || mem <= 2 || conn.saveData || /(^|-)[23]g$/.test(conn.effectiveType || "") ||
+            (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 2)) { done(); return; }
         var sc = document.createElement("script");
         sc.src = "assets/three.min.js"; sc.async = true; sc.fetchPriority = "low";
         sc.onload = done; sc.onerror = done;
         document.head.appendChild(sc);
       }
-      if (window.requestIdleCallback) requestIdleCallback(bootGL, { timeout: 4500 });
-      else setTimeout(bootGL, 1800);
+      /* three.js 224KB(gzip) 不和首屏图抢带宽：等 load 完、
+         浏览器真空闲再下；静态底色先撑场，3D 随后点亮。 */
+      function scheduleGL() {
+        if (window.requestIdleCallback) requestIdleCallback(bootGL, { timeout: 9000 });
+        else setTimeout(bootGL, 2500);
+      }
+      if (document.readyState === "complete") setTimeout(scheduleGL, 1200);
+      else window.addEventListener("load", function () { setTimeout(scheduleGL, 1200); }, { once: true });
       setRoom("random");
       new MutationObserver(schedule).observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
       new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
@@ -3642,7 +3721,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var host = stage.querySelector(".udg-flow-personal");
         host.innerHTML = "";
         var d = document.createElement("div"); d.className = "udg-flow-chip is-daily";
-        d.innerHTML = '<span class="thumb"><img alt=""><b>？</b></span><span><small></small><strong></strong></span>';
+        d.innerHTML = '<span class="thumb"><img alt="" loading="lazy" fetchpriority="low" decoding="async"><b>？</b></span><span><small></small><strong></strong></span>';
         if (daily) d.querySelector("img").src = "assets/cards-md/" + daily.slug + ".jpg";
         d.querySelector("small").textContent = t().today;
         d.querySelector("strong").innerHTML = "";
@@ -3650,7 +3729,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var em = document.createElement("em"); em.textContent = "×2"; d.querySelector("strong").appendChild(em);
         host.appendChild(d);
         var b = document.createElement("div"); b.className = "udg-flow-chip is-best" + (best ? "" : " is-empty");
-        b.innerHTML = '<span class="thumb">' + (best ? '<img alt="">' : "?") + '</span><span><small></small><strong></strong></span>';
+        b.innerHTML = '<span class="thumb">' + (best ? '<img alt="" loading="lazy" fetchpriority="low" decoding="async">' : "?") + '</span><span><small></small><strong></strong></span>';
         if (best) b.querySelector("img").src = "assets/cards-md/" + best.slug + ".jpg";
         b.querySelector("small").textContent = t().best + (best ? " · " + t().tiers[best.tier] : "");
         b.querySelector("strong").textContent = best ? best.name : t().empty;
@@ -9345,7 +9424,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         hero.style.setProperty("--sync-px", String(Math.sin(t * .5) * .52 * amp));
         hero.style.setProperty("--sync-py", String(Math.cos(t * .37) * .3 * amp));
       }
-      if (!reduced) setInterval(tour, 80);
+      if (!reduced) setInterval(tour, 160); /* 慢速正弦巡游，160ms 一步肉眼无差 */
 
       function syncHeader(main, a, owned) {
         var header = main.querySelector(":scope > div:first-child");
@@ -9825,7 +9904,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         });
       }
       fixLang();
-      new MutationObserver(fixLang).observe(document.getElementById("root"),
+      var fixQueued = false;
+      new MutationObserver(function () {
+        if (fixQueued) return; fixQueued = true;
+        requestAnimationFrame(function () { fixQueued = false; fixLang(); });
+      }).observe(document.getElementById("root"),
         { childList: true, subtree: true, characterData: true });
     })();
     </script>
@@ -10166,7 +10249,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         });
       }
       mount();
-      new MutationObserver(mount).observe(document.getElementById("root"),
+      var mountQueued = false;
+      new MutationObserver(function () {
+        if (mountQueued) return; mountQueued = true;
+        requestAnimationFrame(function () { mountQueued = false; mount(); });
+      }).observe(document.getElementById("root"),
         { childList: true, subtree: true });
     })();
     </script>
@@ -10326,7 +10413,12 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         tune(document);
         new MutationObserver(function (muts) {
           muts.forEach(function (m) {
-            if (m.type === "attributes") { tune(document); return; }
+            /* src 变化只查那张卡，不再全文档扫 .gcard（换卡每 6.5 秒一次） */
+            if (m.type === "attributes") {
+              var host = m.target.closest ? m.target.closest(".gcard") : null;
+              if (host && host.parentNode) tune(host.parentNode);
+              return;
+            }
             m.addedNodes.forEach(function (n) {
               if (n.nodeType === 1) tune(n.parentNode || document);
             });
@@ -11587,7 +11679,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             : tx("把 UDG GACHA 装到主屏幕", "Install UDG GACHA on your Home Screen"));
         }
         mountFooter();
-        new MutationObserver(mountFooter).observe(document.body, { childList: true, subtree: true });
+        var footerQueued = false;
+        new MutationObserver(function () {
+          if (footerQueued) return; footerQueued = true;
+          requestAnimationFrame(function () { footerQueued = false; mountFooter(); });
+        }).observe(document.body, { childList: true, subtree: true });
         /* 首次以 App 打开且本机还没有存档：提醒导入之前导出的存档码 */
         if (standalone()) {
           var hasSave = false;
@@ -11618,21 +11714,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (conn.saveData) return;
           var slow = /(^|-)[23]g$/.test(conn.effectiveType || "") ||
             (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5);
+          /* 预热只备真正首屏/离线要用的：图集、正文字、图标。
+             旧版把 168 张中图(6.5MB)+展示字+海报全滴灌进缓存，
+             手机上等于后台又下了一遍站，还和抽卡抢带宽。 */
           var core = [
             "assets/manifest.webmanifest", "assets/icons/icon-192.png",
-            "assets/icons/icon-512.png", "assets/icons/maskable-512.png",
-            "assets/icons/apple-touch-icon.png", "assets/share-poster.jpg",
-            "assets/fonts/archivo.woff2", "assets/fonts/archivo-italic.woff2",
-            "assets/fonts/noto-sans-sc.woff2", "assets/fonts/noto-serif-sc.woff2",
-            "assets/fonts/bebas-neue.woff2", "assets/fonts/cormorant-garamond-italic.woff2",
-            "assets/fonts/unifrakturmaguntia.woff2"
+            "assets/icons/icon-512.png",
+            "assets/cards-atlas-0.jpg", "assets/cards-atlas-1.jpg",
+            "assets/cards-atlas-2.jpg", "assets/cards-atlas-3.jpg",
+            "assets/fonts/archivo.woff2", "assets/fonts/noto-sans-sc.woff2"
           ];
-          var list = slow ? core : core.concat(
+          /* 中图全集只在明确快网时空闲补：4g 且下行估算 >=8Mbps，
+             或桌面有线（无 connection 信息且非触屏小屏）。 */
+          var fast = !slow && ((conn.effectiveType === "4g" &&
+              (typeof conn.downlink !== "number" || conn.downlink >= 8)) ||
+            (!conn.effectiveType && Math.min(window.innerWidth, window.innerHeight) >= 700));
+          var list = fast ? core.concat(
             CARD_THUMBS.map(function (n) { return "assets/cards-md/" + n; }),
-            window.THREE ? [] : ["assets/three.min.js"]);
-          caches.open("udg-gacha-v2").then(function (cache) {
+            window.THREE ? [] : ["assets/three.min.js"]) : core;
+          caches.open("udg-gacha-v3").then(function (cache) {
             var i = 0, done = 0, lastTouch = 0;
-            ["pointerdown", "keydown", "wheel", "touchmove"].forEach(function (ev) {
+            ["pointerdown", "keydown", "wheel", "touchmove", "scroll"].forEach(function (ev) {
               document.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true });
             });
             window.__udgCacheTotal = list.length;
@@ -11651,7 +11753,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
                 return fetch(url, { credentials: "same-origin", priority: "low" }).then(function (res) {
                   if (res && res.ok) return cache.put(url, res.clone()).then(function () { return res; });
                   return res;
-                }).then(function () { done++; window.__udgCacheCount = done; setTimeout(next, 160); })
+                }).then(function () { done++; window.__udgCacheCount = done; setTimeout(next, 450); })
                   .catch(function () { setTimeout(next, 600); });
               }).catch(function () { setTimeout(next, 600); });
             }
@@ -11659,11 +11761,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           }).catch(function () {});
         }
         function scheduleWarm() {
-          /* 开屏先让给主卡和入口：load 后再等 15 秒、空闲时才预热。 */
+          /* 开屏先让给主卡和入口：load 后再等 20 秒、空闲时才预热。 */
           setTimeout(function () {
             if (window.requestIdleCallback) requestIdleCallback(warmCache, { timeout: 30000 });
             else warmCache();
-          }, 15000);
+          }, 20000);
         }
         if (document.readyState === "complete") scheduleWarm();
         else window.addEventListener("load", scheduleWarm);
@@ -16324,13 +16426,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         entries.forEach(function (e) { e.target.classList.toggle("udg-off", !e.isIntersecting); });
       }, { rootMargin: "90px 0px" });
       function scan() {
+        queued = false;
         if (document.body.classList.contains("udg-live-open")) return;
-        document.querySelectorAll(".sync-door,.udg-hero").forEach(function (el) {
+        document.querySelectorAll(".sync-door,.udg-hero,.res-entry,.fx-ticker").forEach(function (el) {
           if (!el.dataset.perfWatched) { el.dataset.perfWatched = "1"; io.observe(el); }
         });
       }
+      var queued = false;
       scan();
-      setInterval(scan, 2000);
+      new MutationObserver(function () {
+        if (queued) return; queued = true;
+        requestAnimationFrame(scan);
+      }).observe(document.body, { childList: true, subtree: true });
     })();
     </script>
 </body>

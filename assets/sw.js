@@ -2,11 +2,12 @@
    页面会尝试以根作用域注册本文件；静态托管若不允许跨目录作用域，
    注册会静默失败，页面改走 Cache Storage 预热 + 浏览器缓存，
    不影响抽卡与存档。托管允许根作用域时：导航走网络优先、断网回
-   缓存壳，卡面 / 字体 / 图标走缓存优先、后台更新。 */
-var CACHE = "udg-gacha-v2";
+   缓存壳；卡面 / 字体 / 图标 / 图集走缓存优先且不回源——旧版每个
+   资源命中缓存后还后台再请求一遍，手机上等于双倍流量。内容更新
+   靠 CACHE 版本号换代（与页面预热同名 udg-gacha-v3）。 */
+var CACHE = "udg-gacha-v3";
 var SHELL = ["../", "../index.html", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
-  "icons/apple-touch-icon.png", "share-poster.jpg", "three.min.js"];
+  "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(
@@ -51,14 +52,14 @@ self.addEventListener("fetch", function (e) {
 
   e.respondWith(
     caches.match(req).then(function (hit) {
-      var net = fetch(req).then(function (res) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
           caches.open(CACHE).then(function (c) { c.put(req, copy); });
         }
         return res;
-      }).catch(function () { return hit; });
-      return hit || net;
+      });
     })
   );
 });
