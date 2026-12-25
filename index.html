@@ -338,6 +338,70 @@
         window.addEventListener("keydown", persist, { once: true });
       })();
     </script>
+    <style>
+      /* 卡带小图图集（2026-12-25 文件数治理）：168 张 cards-sm 小图合并为
+         4 张图集（每张 7 列 x 6 行、格 140x196，由 cards-md 按卡带原裁切
+         object-fit:cover / 50% 14% 预裁），总文件数从 536 降到 372，
+         回到公开分享 500 上限内。仍用 img 元素承载（透明占位 src +
+         图集背景取格），四门卡带与入口条的尺寸、滤镜、动画、悬停
+         全部沿用原样式，一行不改。入口条原 24x30 不是 5:7，图集格
+         是 5:7，这里只收窄宽度对齐比例，高度与排版不动。 */
+      img.udg-sprite{background-repeat:no-repeat;background-size:700% 600%;background-color:#161310}
+      .res-entry-strip-track img.udg-sprite{width:21.43px}
+      @media (max-width:639px){
+        .res-entry-strip-track img.udg-sprite{width:19.29px}
+        html[lang="en"] .res-entry-strip-track img.udg-sprite{width:17.14px}
+      }
+    </style>
+    <script>
+      /* 图集取图助手：slug -> 第几张图集第几格。图集加载失败时
+         自动把受影响的卡带图换回 cards-md 单图，不留空框；
+         之后新渲染的也直接走单图。未知 slug 同样落回单图。 */
+      (function () {
+        "use strict";
+        var SLUGS = ["1300saint","1oneam","21-savage","2hollis","2slimey","454","80gawd","a-ap-nast","adela","aidn","akriila","aphex-twin","apollored1","arca","baby-osamaa","babyxsosa","bassvictim","bladee-333","bladee-icedancer","bladee-sulfur","bleood","brakence","brutalismus-3000","carti-all-red","cashjunko","charli-xcx","che","chief-keef","cochise","corey-lingo","crest","crusey","crystal-castles","cyber11","d0llywood1","d1v","daine","dc-the-don","death-souljah","destroy-lonely","devstacks","diamond","doja-cat","dom-corleo","don-toliver","dragnutz","drogas","ecco2k-e","ecco2k-echo","eem-triplin","esdeekid","f1lthy","fakemink","fcukers","feng","fimiguerrero","fka-twigs","frost-children","future","glokk40spaz","gunna","gunnr","halfadedd","hi-c","homixide-gang","ian","iayze","imogen-heap","isoxo","jackzebra","jade-2008","jaeychino","jalenvlm","jane-remover","joey-cash","jssr","kanii","kaycyy","ken-carson","keshi","killjae","killy","kim-petras","kucka","kuru","kuudere","lancey-foux","lil-baby","lil-shine","lil-tecca","lil-tracy","lil-uzi-vert","lilniina","lucy-bedroque","maajins","matt-proxy","maxon","meat-computer","mechatok","mgna-crrrta","midwxst","mixed-matches","molly-yam","nate-sib","nettspend","ninajirachi","nine-vicious","odetari","offset","oklou","okudakun","onlywoke","osamason","pathetic240px","pixy","plaqueboymax","playboi-carti","pluko","porter-robinson","pradabagshawty","prettifun","protect","puresnow","pz","quavo","raininglol","rich-amiri","rico-ace","rollin-thrax","rose-gray","saska","sebii","sematary","sik-k","siouxxie-sixxsta","sk8star","skaiwater","slayr","slimegetem","smokedope2016","snow-strippers","sofaygo","sophia-stel","southsidesilhouette","summrs","tevomxntana","tezzus","thaiboy-digital","the-hellp","the-weeknd","tiffany-day","tinashe","trippie-redd","tsubi-club","twentythree","underscores","unotheactivist","untiljapan","vax","vialice","xaviersobased","xtsy","yaego","yeat","young-thug","yung-fazo","yung-lean","zorza"];
+        var IDX = {};
+        SLUGS.forEach(function (slug, i) { IDX[slug] = i; });
+        var failed = {};
+        var BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='7'%3E%3C/svg%3E";
+        function single(slug, cls, style) {
+          return '<img class="' + cls + '" style="' + style + '" src="assets/cards-md/' + slug +
+            '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
+        }
+        window.__udgSpriteImg = function (slug, cls, style) {
+          cls = cls || ""; style = style || "";
+          var i = IDX[slug];
+          if (i == null) return single(slug, cls, style);
+          var sheet = Math.floor(i / 42);
+          if (failed[sheet]) return single(slug, cls, style);
+          var j = i % 42;
+          var x = ((j % 7) / 6 * 100).toFixed(3);
+          var y = (Math.floor(j / 7) / 5 * 100).toFixed(3);
+          return '<img class="udg-sprite ' + cls + '" data-udg-sheet="' + sheet +
+            '" data-udg-slug="' + slug + '" style="' + style +
+            'background-image:url(assets/cards-atlas-' + sheet + '.jpg);background-position:' +
+            x + '% ' + y + '%" src="' + BLANK +
+            '" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
+        };
+        function watch() {
+          for (var s = 0; s < 4; s++) (function (sheet) {
+            var im = new Image();
+            im.onerror = function () {
+              failed[sheet] = 1;
+              document.querySelectorAll('img.udg-sprite[data-udg-sheet="' + sheet + '"]')
+                .forEach(function (el) {
+                  el.classList.remove("udg-sprite");
+                  el.style.backgroundImage = "none";
+                  el.src = "assets/cards-md/" + el.getAttribute("data-udg-slug") + ".jpg";
+                });
+            };
+            im.src = "assets/cards-atlas-" + sheet + ".jpg";
+          })(s);
+        }
+        if (document.readyState === "complete") setTimeout(watch, 0);
+        else window.addEventListener("load", function () { setTimeout(watch, 0); }, { once: true });
+      })();
+    </script>
   </head>
   <body>
     <div id="root">
@@ -9159,8 +9223,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           /* 卡带图直接给 src（lazy + 低优先，不和首屏抢带宽）。
              旧版只挂 data-src 靠延后点亮脚本赋 src，那层一旦没跑通
              （托管拆分上传、脚本被拦、观察器没触发），整条卡带就是黑的。 */
-          return '<img class="' + cls + '" style="--j:' + (j % seq.length) +
-            '" src="assets/cards-sm/' + esc(d.slug) + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
+          return window.__udgSpriteImg
+            ? window.__udgSpriteImg(d.slug, cls, "--j:" + (j % seq.length) + ";")
+            : '<img class="' + cls + '" style="--j:' + (j % seq.length) +
+              '" src="assets/cards-md/' + esc(d.slug) + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
         }).join("");
         return '<span class="sync-door-flow" aria-hidden="true"><span class="sync-door-track">' + imgs + "</span>" +
           (kind === "shadows" ? '<span class="sync-door-sweep"></span>' : "") + "</span>";
@@ -10182,10 +10248,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             }
             return;
           }
-          if (src.indexOf("assets/cards-sm/") >= 0) {
-            img.dataset.udgFallback = "1";
-            img.src = src.replace("assets/cards-sm/", "assets/cards-md/");
-          } else if (src.indexOf("assets/cards-md/") >= 0) {
+          if (src.indexOf("assets/cards-md/") >= 0) {
             img.dataset.udgFallback = "1";
             img.src = src.replace("assets/cards-md/", "assets/cards/");
           } else if (src.indexOf("assets/cards/") >= 0) {
@@ -11883,6 +11946,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           backdrop-filter:blur(7px)!important;
         }
       }
+    
     </style>
     <!-- ============================================================
          同频真人实时版（2026-12-25 公开版一比一同步个人版）
@@ -13285,16 +13349,205 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           -webkit-backdrop-filter: blur(9px) saturate(1.25); backdrop-filter: blur(9px) saturate(1.25);
         }
       }
+    /* ============================================================
+   同频简单版（2026-12-25 按效果图）：一句话入口、卡扇、大标题、
+   两大按钮上下排；配到共同金光；聊天玻璃头+气泡+歌卡。
+   术语退后台，聊过的人/改本命/规则/举报拉黑收右上抽屉。
+   ============================================================ */
+.res-menu-btn {
+  display: flex; height: 40px; width: 40px; align-items: center; justify-content: center;
+  border: 1px solid rgba(200,204,212,.3); border-radius: 999px;
+  background: rgba(255,248,230,.05); color: #e6e0cd; font-size: 15px; letter-spacing: 1px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.res-home-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.res-online-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px;
+  border: 1px solid rgba(200,204,212,.3); border-radius: 999px;
+  background: rgba(255,248,230,.05); font-size: 12px; font-weight: 700; color: #e6e0cd;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.res-home-top-note { font-size: 11px; letter-spacing: .14em; color: var(--dim); }
+.res-fan-label { text-align: center; font-size: 12px; letter-spacing: .22em; color: #c9c2b2; margin: 4px 0 2px; }
+.res-fan-label-btn { color: inherit; letter-spacing: inherit; padding: 4px 8px; }
+.res-fan-name {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  padding: 16px 4px 6px; font-size: 10.5px; font-weight: 700; text-align: center; color: #f4f1ea;
+  background: linear-gradient(180deg, transparent, rgba(4,5,8,.92));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.res-fan-star {
+  position: absolute; top: -2px; left: 50%; transform: translateX(-50%); z-index: 3;
+  color: #ffd76a; font-size: 17px; text-shadow: 0 0 12px rgba(255,205,92,.9);
+}
+.res-fan-empty { display: flex; justify-content: center; gap: 8px; margin: 26px 0 8px; }
+.res-fan-empty-card {
+  width: 56px; aspect-ratio: 3/4; display: flex; align-items: center; justify-content: center;
+  border: 1.5px dashed rgba(205,178,135,.5); border-radius: 12px; color: var(--gold2);
+  font-size: 20px; font-weight: 800; background: rgba(255,248,230,.03);
+}
+.res-fan-empty-card:nth-child(3) { width: 68px; margin-top: -10px; border-color: rgba(232,213,168,.85); }
+.res-hero-title {
+  text-align: center; font-family: "Noto Serif SC", serif; font-weight: 900;
+  font-size: clamp(34px, 9.5vw, 44px); line-height: 1.28; letter-spacing: .06em;
+  color: #f4f1ea; margin: 14px 0 6px;
+}
+.res-hero-gold { color: var(--gold2); text-shadow: 0 0 26px rgba(205,178,135,.45); }
+.res-hero-sub { text-align: center; font-size: 13.5px; color: var(--dim); margin: 0 0 4px; }
+
+/* 两大按钮上下排：金同频匹配 / 玻璃随便配一个，拇指好点 */
+.res-dual { grid-template-columns: 1fr; gap: 12px; margin-top: 20px; }
+.res-dual-btn {
+  display: flex; align-items: center; gap: 14px; text-align: left;
+  border-radius: 999px; padding: 16px 20px; min-height: 72px; width: 100%;
+}
+.res-dual-icon { font-size: 22px; flex: none; opacity: .9; }
+.res-dual-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.res-dual-title { font-size: 19px; letter-spacing: .08em; }
+.res-dual-sub { font-size: 12.5px; }
+.res-dual-queue { flex: none; }
+.res-dual-chev { flex: none; font-size: 20px; opacity: .75; }
+.res-more { margin-top: 22px; }
+.res-more summary {
+  text-align: center; font-size: 12.5px; letter-spacing: .18em; color: var(--dim);
+  cursor: pointer; padding: 8px; list-style: none;
+}
+.res-more summary::-webkit-details-marker { display: none; }
+
+/* 配到页 */
+.res-match-pill {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content; margin: 14px auto 6px; padding: 7px 18px;
+  border: 1px solid rgba(232,213,168,.65); border-radius: 999px;
+  background: rgba(205,178,135,.1); color: var(--gold2);
+  font-size: 14px; font-weight: 800; letter-spacing: .18em;
+}
+.res-match-tier { font-size: 11px; letter-spacing: .06em; }
+.res-common-panel {
+  margin-top: 10px; padding: 18px 16px 16px; text-align: center;
+  border: 1px solid rgba(232,213,168,.5); border-radius: 22px;
+  background: linear-gradient(160deg, rgba(255,248,230,.09), rgba(255,255,255,.02) 55%, rgba(10,11,13,.2));
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255,248,230,.16), 0 18px 44px rgba(0,0,0,.45);
+}
+.res-common-kicker { font-size: 13px; letter-spacing: .3em; color: #e6e0cd; margin: 0; }
+.res-common-names {
+  font-family: "Noto Serif SC", serif; font-size: clamp(26px, 7.5vw, 34px); font-weight: 900;
+  color: var(--gold2); margin: 6px 0 0; line-height: 1.3;
+  text-shadow: 0 0 28px rgba(205,178,135,.4); overflow-wrap: anywhere;
+}
+.res-common-names-zh { font-size: clamp(19px, 5.5vw, 24px); }
+.res-common-badge { margin: 10px 0 0; font-size: 11px; letter-spacing: .1em; color: var(--dim); }
+.res-match-cta { border-radius: 999px; font-size: 18px; letter-spacing: .22em; padding: 17px 22px; }
+.res-match-swap { border-radius: 999px; font-size: 16px; letter-spacing: .18em; }
+.res-match-note { text-align: center; font-size: 12px; color: var(--faint); margin-top: 14px; }
+.res-reveal { padding-bottom: 24px; }
+
+/* 聊天页 */
+.res-chat-head {
+  display: flex; align-items: center; gap: 11px; padding: 12px 14px;
+  border: 1px solid rgba(200,204,212,.28); border-radius: 24px;
+  background: linear-gradient(160deg, rgba(255,248,230,.1), rgba(255,255,255,.025) 55%, rgba(10,11,13,.25));
+  -webkit-backdrop-filter: blur(16px) saturate(1.35); backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgba(255,248,230,.16);
+}
+.res-chat-avatar {
+  width: 48px; height: 48px; border-radius: 999px; object-fit: cover; flex: none;
+  border: 1.5px solid rgba(232,213,168,.8); box-shadow: 0 0 18px rgba(205,178,135,.3);
+}
+.res-chat-head-copy { flex: 1; min-width: 0; }
+.res-chat-code { font-size: 16px; font-weight: 800; letter-spacing: .06em; color: #f4f1ea; margin: 0; }
+.res-chat-head .res-peer-status { margin-top: 1px; font-size: 11.5px; }
+.res-chat-head .res-demo-badge { display: none; }
+.res-chat-common {
+  display: inline-block; margin: 5px 0 0; padding: 3px 10px; max-width: 100%;
+  border: 1px solid rgba(232,213,168,.45); border-radius: 999px;
+  background: rgba(205,178,135,.1); color: var(--gold2);
+  font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.res-chat-empty { text-align: center; color: var(--dim); font-size: 13.5px; line-height: 1.8; padding: 18px 10px; }
+.res-chat-empty .res-btn { margin-top: 10px; }
+.res-msg { border-radius: 20px; }
+.res-msg.is-me {
+  background: linear-gradient(180deg, rgba(244,226,180,.92), rgba(205,178,135,.85));
+  border-color: rgba(255,248,230,.7); color: #241a08;
+}
+.res-msg.is-them {
+  background: rgba(255,248,230,.06); border-color: rgba(200,204,212,.28); color: #f0ead8;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.res-song-toggle {
+  flex: none; width: 46px; height: 46px; border-radius: 999px;
+  border: 1px solid rgba(200,204,212,.35); background: rgba(255,248,230,.05);
+  color: #e6e0cd; font-size: 22px; line-height: 1;
+}
+.res-song-toggle.is-open { border-color: rgba(232,213,168,.85); color: var(--gold2); transform: rotate(45deg); }
+.res-chat-input.is-sticky { align-items: center; }
+.res-send-btn { width: 46px; height: 46px; padding: 0; border-radius: 999px; font-size: 17px; }
+.res-chat-end { border-radius: 999px; letter-spacing: .14em; margin-bottom: calc(6px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+
+/* 抽屉 */
+.res-drawer-wrap { position: fixed; inset: 0; z-index: 60; }
+.res-drawer-scrim { position: absolute; inset: 0; width: 100%; background: rgba(4,5,8,.62); }
+.res-drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw);
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  background: linear-gradient(200deg, rgba(34,30,22,.97), rgba(10,9,8,.98));
+  border-left: 1px solid rgba(232,213,168,.4);
+  box-shadow: -24px 0 60px rgba(0,0,0,.6);
+  overflow-y: auto; animation: resDrawerIn .28s cubic-bezier(.16,.84,.24,1) both;
+}
+@keyframes resDrawerIn { from { transform: translateX(46px); opacity: .4; } to { transform: none; opacity: 1; } }
+.res-drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 15px; font-weight: 800; letter-spacing: .2em; color: var(--gold2); margin-bottom: 14px;
+}
+.res-drawer-head button { width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgba(200,204,212,.3); color: #e6e0cd; }
+.res-drawer-item {
+  display: grid; gap: 2px; width: 100%; text-align: left;
+  padding: 14px 14px; margin-top: 8px; border-radius: 16px;
+  border: 1px solid rgba(200,204,212,.22); background: rgba(255,248,230,.045);
+  color: #f0ead8; font-size: 15px; font-weight: 700;
+}
+.res-drawer-item span { font-size: 11.5px; font-weight: 500; color: var(--dim); }
+.res-drawer-item.is-danger { color: #ff9aa4; border-color: rgba(255,122,134,.4); }
+.res-drawer .res-report-row { margin: 10px 2px 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .res-drawer { animation: none; }
+  .res-song-toggle { transition: none; }
+}
+
+/* 公开版简单版适配：抽屉在全屏专区层内，聊天头顶距与个人版一致 */
+.res-home { margin-top: 8px; }
+.res-match { margin-top: 8px; }
+.res-chat { margin-top: 14px; }
+.res-drawer-wrap { z-index: 80; }
+.res-dual-copy { text-align: left; }
+.res-fan-card.is-common { border-color: rgba(255,215,106,.98); }
+.res-searching .res-fan { margin-top: 2px; }
+.res-searching .res-btn-big { max-width: 420px; margin-left: auto; margin-right: auto; }
+.res-chat-empty .res-btn { display: inline-block; }
+@media (max-width: 380px) {
+  .res-dual-btn { gap: 9px; padding: 14px 14px; }
+  .res-dual-title { font-size: 17px; }
+  .res-dual-queue { padding: 3px 8px; font-size: 11px; }
+  .res-home-top-note { display: none; }
+}
+
     </style>
     <script>
     (function () {
       "use strict";
       /* ============================================================
-         同频真人实时版（2026-12-25 公开版一比一同步个人版）
-         首页入口在撕包按钮正下方整条黑金玻璃横条（图标 + 匹配聊天·
-         双模式 + 无限次徽章 + 在线/匹配中 + 流动封面带 + 真人实时），
-         汇总页同款横条、收藏册同款按钮；匹配专区 / 口味设定 / 双模式 /
-         寻找雷达 / 揭晓仪式 / 聊天页与个人版 res-* 同结构同文案同动态。
+         同频真人实时版（2026-12-25 公开版一比一同步个人版简单版）
+         首页入口在撕包按钮正下方整条黑金玻璃横条（一句话「找个听歌
+         同频的人聊聊」+ 在线人数 + 流动封面带），汇总页同款横条、
+         收藏册同款按钮；匹配页一句话标题 + 5 本命卡扇 + 在线人数 +
+         两大按钮上下排（金同频匹配 / 玻璃随便配一个），选本命只选
+         5 位、风格自动算，等待雷达 30 秒换更快，配到共同金光，
+         聊天玻璃头 + 气泡 + 歌卡 + 结束·换一个，聊过的人/改本命/
+         规则/举报拉黑收右上抽屉，与个人版 res-* 同结构同文案同动态。
          后端同一真人池双入口（pages.dev 优先、workers.dev 兜底，
          失败自动轮换）双通道：WebSocket 首选，1.6 秒没握手切
          HTTP 中转简单请求轮询（避 CORS 预检）。唯一差异：公开版抽卡正常限量、访客独立存档
@@ -13316,8 +13569,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       function wsUrl() { return "wss://" + backendHost() + "/ws"; }
       function relayUrl() { return "https://" + backendHost() + "/relay"; }
       function rotateBackend() {
+        /* 只轮换不记忆：没验证能通的入口不写进 sessionStorage，
+           否则下次打开先撞坏入口；成功后 pollRelay 才记住能通的那个。 */
         backendIdx = (backendIdx + 1) % BACKENDS.length;
-        try { sessionStorage.setItem("udg-live-backend", backendHost()); } catch (e) {}
       }
       /* 连接诊断：不占版面，控制台 / 徽章悬停可见，
          再报断连时一眼看出卡在哪个入口、哪条通道。 */
@@ -13337,9 +13591,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var ZH = {
         title: "同频", sub: "SAME FREQUENCY", tagline: "听歌 · 抽卡 · 遇同频",
         back: "返回", prototype: "真人实时 · 配到的是真人",
-        entryTitle: "匹配聊天 · 双模式", entrySummaryTitle: "去匹配聊天 · 双模式",
-        entrySubNew: "先设定 5 位本命 + 喜欢的风格",
-        entrySubReady: "同频或随机 · 无限次匹配聊天",
+        entryTitle: "找个听歌同频的人聊聊", entrySummaryTitle: "找个听歌同频的人聊聊",
+        entrySubNew: "先选你最喜欢的 5 位，就能开始",
+        entrySubReady: "聊聊本命，聊聊最近单曲循环的歌。",
         entryBadge: "无限次",
         demoBadge: "真人实时",
         connConnecting: "连接中…", connOnline: "真人实时", connOffline: "已断开 · 重连中",
@@ -13351,42 +13605,42 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         liveQueueSamePre: "同频队列 ", liveQueueSamePost: " 人等待",
         liveQueueRandomPre: "随机队列 ", liveQueueRandomPost: " 人等待",
         liveNote: "真人实时人数 · 只显示人数，不显示是谁",
-        searchingSame: "正在找和你同频的人",
-        searchingRandom: "正在随机配一位",
-        searchingSub: "按你的 5 位本命和喜欢的风格找真人，配到就亮名。",
-        searchingRandomSub: "不看风格，任何口味的真人都可能配到，配到就亮名。",
+        searchingSame: "正在同频匹配",
+        searchingRandom: "正在随便配一个",
+        searchingSub: "共同本命优先，配到就亮名。",
+        searchingRandomSub: "任何风格，配到就聊。",
         searchingQueue: (same, random) => `同频队列 ${same} 人 · 随机队列 ${random} 人（含你）`,
         searchingOnline: (online) => `现在全站在线 ${online} 人`,
         searchingWaited: (sec) => `已等待 ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
-        searchingHonest: "真人还不多时要等一会儿，配到会立刻亮名。也可以先回去抽卡，等人多再来。",
+        searchingHonest: "现在人少，换随便配更快",
         searchingOffline: "和真人池的连接断了，正在重连，连上会自动继续排队。",
-        searchingCancel: "先不配了，回去",
-        revealKicker: "配到了",
-        peerFavLabel: "TA 的 5 位本命 · 第 1 位是头牌",
-        chatEmpty: (name) => `先送一首歌卡，或者聊聊 TA 的头牌 ${name}。`,
-        songMine: "我的本命 · 点一首送过去",
-        songTheirs: "TA 的本命 · 点一首接过去",
-        peerOnline: "TA 在线 · 真人", peerTyping: "TA 正在输入", peerUnknown: "预览 · 不是真人",
-        matchTitle: "匹配聊天 · 双模式",
-        matchBody: "先设定你的口味，再选一种匹配：同频配同类，随机看缘分。匿名聊天，无限次，不扣抽卡次数。",
-        step1: "设定口味", step2: "选模式匹配", step3: "聊天 · 再匹配一个",
-        step1Sub: "选 5 位本命 + 喜欢的风格", step2Sub: "同频按口味配 · 随机任何风格",
+        searchingCancel: "取消",
+        revealKicker: "匹配成功",
+        peerFavLabel: "对方的本命 · 5 张",
+        chatEmpty: (name) => `先打个招呼，或发一首歌卡破冰。聊聊 ${name} 也不错。`,
+        songMine: "我的本命 · 点一首发过去",
+        songTheirs: "对方的本命 · 点一首发过去",
+        peerOnline: "在线", peerTyping: "正在输入", peerUnknown: "预览 · 不是真人",
+        matchTitle: "找个听歌同频的人聊聊",
+        matchBody: "聊聊本命，聊聊最近单曲循环的歌。",
+        step1: "选 5 位本命", step2: "同频匹配或随便配一个", step3: "聊天 · 换一个",
+        step1Sub: "选 5 位本命", step2Sub: "同频共同本命优先 · 随便配任何风格",
         step3Sub: "无限次，聊完再配一个",
-        sameMode: "同频匹配", sameModeSub: "按你的本命和风格配同类，点一下就配人",
-        randomMode: "随机匹配", randomModeSub: "任何风格都可能配到，点一下就配人",
-        needTasteFirst: "先设定口味，设好就能直接匹配",
-        modeNeedTaste: "还没设口味 · 点这里先设定",
+        sameMode: "同频匹配", sameModeSub: "共同本命优先",
+        randomMode: "随便配一个", randomModeSub: "任何风格",
+        needTasteFirst: "先选 5 位本命，选好就能开始",
+        modeNeedTaste: "还没选本命 · 点这里先选",
         modeTitle: "选一种匹配方式", modeNote: "点一个就开始配人，配到亮名就能聊天。两种都无限次。",
-        myTaste: "我的口味", editTaste: "改口味", editTasteSub: "改本命和风格",
-        tasteFav: "我的 5 位本命", tasteFavNote: "第 1 位最重要 · 点卡片也能改",
+        myTaste: "我的本命", editTaste: "改本命", editTasteSub: "换 5 位最喜欢的",
+        tasteFav: "我的本命 · 5 张", tasteFavNote: "第 1 位最重要",
         tasteStyles: "喜欢的风格", theirStyles: "TA 喜欢的风格",
         myCardSub: "看名片和同频码", bookSub: "聊过的人都在这",
         chainSub: "和常聊的人一人接一首", rulesSub: "18+ 与安全规则",
         commonStyles: (names) => `共同风格 ${names}`,
         startMatch: "开始匹配", startChat: "开始聊天",
-        gateTitle: "先设定口味，再匹配聊天",
-        gateBody: "选 5 位你最爱的音乐人，再选你喜欢的风格。设好后两种匹配都能用：同频配同类，随机任何风格。配到谁，亮名就能聊，聊完再匹配一个，无限次。",
-        pickFav: "设定我的口味",
+        gateTitle: "先选 5 位本命",
+        gateBody: "选 5 位你最爱的音乐人，风格按这 5 位自动算。选好就能同频匹配或随便配一个，配到亮名就能聊，聊完换一个，无限次。",
+        pickFav: "先选 5 位本命",
         unlimitedNote: "无限次匹配 · 不扣抽卡次数",
         poolNote: (online, waiting) => `真人池 · 在线 ${online} · 等待匹配 ${waiting}`,
         myCard: "我的名片", book: "聊过的人", chain: "接歌链", rulesNav: "规则",
@@ -13394,18 +13648,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         inviteTitle: "同频码 · 预览算分", inviteBody: "把你的同频码发给朋友，或粘贴朋友的同频码，直接算你们的同频档位。这是预览算分，不是真人匹配。",
         invitePaste: "粘贴朋友的同频码", inviteGo: "算同频", inviteBad: "这个同频码对不上，检查一下再粘贴。",
         copyCode: "复制我的同频码", copied: "同频码已复制，发给朋友粘贴就能算同频。",
-        setupTitle: "设定你的口味", setupNote: "先选 5 位你最爱的音乐人（第一位最重要），再选你喜欢的风格。设定会存下来，下次进来直接匹配，随时能改。",
-        pickStylesTitle: "你喜欢的风格", pickStylesNote: "8 个风格可多选，至少选 1 个。同频匹配会按它配同类。",
-        needStyle: "至少选 1 个喜欢的风格",
+        setupTitle: "你最喜欢哪 5 位？", setupNote: "点选 5 位，第一位最重要。风格会按这 5 位自动算，不用另外选。选好存下来，下次进来直接配。",
+        pickStylesTitle: "风格自动算", pickStylesNote: "按你选的 5 位自动算，不用另外选。",
+        needStyle: "选满 5 位就能开始",
         search: "搜艺人", all: "全部", ownedLit: "已收藏", notOwned: "未收藏",
-        pickFavHint: "点音乐人卡片选为本命，选满 5 位；再点一次取消。",
+        pickFavHint: "点卡片选为本命，选满 5 位；再点一次取消。",
         poolHint: "点分类标签，只看这一类音乐人；数字是这类有多少位。",
         artistPick: "点按选为本命", artistUnpick: "已选为本命，点按取消",
         stylePickOn: "已选为喜欢的风格，点按取消", stylePickOff: "点按选为喜欢的风格",
         poolChipAria: (name, n) => `${name}分类，${n} 位，点按只看这一类`,
         startChatSub: "点进去就能和 TA 聊天", settleSub: "结束这次，保存到聊过的人",
         selected: (n) => `已选 ${n} / 5`, langTag: "聊天语言", langZh: "中文", langEn: "English", langBoth: "都可以",
-        ageConfirm: "我已年满 18 岁", saveCard: "存好口味，开始匹配",
+        ageConfirm: "我已年满 18 岁", saveCard: "就这 5 位，开始",
         needFive: (n) => n > 0 ? `还差 ${n} 位` : "选满 5 位本命",
         needAge: "勾上 18 岁确认就能开始",
         cardTitle: "你的名片好了", headliner: "头牌", savePoster: "存海报", editFav: "改本命",
@@ -13416,11 +13670,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         fogTitle: "猜猜 TA 最爱谁", fogBody: "猜不猜都行，这是可选小玩法。返回亮名就能开始聊天。",
         guessTitle: "猜一位 TA 的本命", guessRight: "猜对了。", guessWrong: (name) => `没猜中。TA 的头牌是 ${name}。`,
         revealBtn: "看看是谁", skipGuess: "不猜了，直接看",
-        commonFav: "共同本命", noCommonFav: "本命没有重合，风格在靠近",
+        commonFav: "共同本命", noCommonFav: "本命没重合",
         styleNear: (pool, pct) => `${pool} 风格相似 ${pct}%`,
         commonRare: (names) => `共同稀有 ${names}`,
         scoreLine: (s) => `契合 ${s}`,
-        nextPack: "再匹配一个", connectFirst: "先接一首歌破冰（可选）", fogOptional: "雾影猜本命（可选）",
+        nextPack: "换一个", connectFirst: "先接一首歌破冰（可选）", fogOptional: "雾影猜本命（可选）",
         report: "举报", block: "拉黑", blocked: "已拉黑，这次连接内不会再配到 TA。",
         reported: "举报已发送。",
         reportCats: { harassment: "骚扰", minor: "未成年嫌疑", spam: "广告引流", other: "其他" },
@@ -13430,13 +13684,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         toChat: "开始聊天",
         chatTitle: "聊天", chatWindow: "真人实时聊天 · 只发文字和站内歌卡",
         chatRule: "不交换联系方式和外链，系统会自动拦截。",
-        chatPlaceholder: "说点和这首歌有关的…", send: "发送", sendSong: "送一首歌卡",
-        contactBlocked: "这条里有联系方式或外链，先拦下了。",
+        chatPlaceholder: "说点什么…", send: "发送", sendSong: "发一首歌卡",
+        contactBlocked: "先在这里聊，联系方式和外链先拦下了。",
         exampleReplyTag: "预览演示回复",
-        settleBtn: "结束聊天",
-        endAndAgain: "结束并再匹配一个",
+        settleBtn: "结束聊天（保存）",
+        endAndAgain: "结束 · 换一个",
         settleTitle: "这次聊天结束了",
-        settleBody: "这次匹配已保存到同频册。想继续就再匹配一个，无限次。",
+        settleBody: "这次匹配已保存到聊过的人。想继续就换一个，无限次。",
         peerEnded: "对方结束了这次聊天。",
         peerLeft: "对方断线离开了。",
         peerBlockedEnd: "这次聊天已结束。",
@@ -13445,11 +13699,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         rateLimited: "发太快了，慢一点。",
         sensitiveBlocked: "这条内容被拦下了，换个说法。",
         partnerGone: "对方已经离开了。",
-        needAgeLive: "先设定口味并确认 18 岁，才能进真人匹配。",
+        needAgeLive: "先选 5 位本命并确认 18 岁，才能开始匹配。",
         selfDisconnected: "你和真人池的连接断了，这次聊天结束了。",
         settleStats: (seconds, messages) =>
           `聊了 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒 · 共 ${messages} 条消息`,
-        again: "再匹配一个", backHome: "回首页", viewBook: "看聊过的人",
+        again: "换一个", backHome: "回首页", viewBook: "看聊过的人",
         bookEmpty: "还没聊过谁。开始匹配，聊完保存，TA 就住进这里。",
         regular: "常聊接歌链",
         chainTitle: "常聊 · 接歌链", chainEmpty: "还没有常聊对象。匹配聊天并保存后，从「聊过的人」进来接歌。",
@@ -13460,17 +13714,29 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         rulesTitle: "同频规则",
         rules: [
           "只看口味：名片不显示性别，不设性别筛选。年满 18 岁才能进同频。",
-          "双模式匹配配到的是真人。D.KAI 名片与同频码只是明确标注的预览，不进真人池，也不会冒充真人。",
+          "同频匹配和随便配一个配到的都是真人。D.KAI 名片与同频码只是明确标注的预览，不进真人池，也不会冒充真人。",
           "算分：共同本命稀有加权 50 + 风格相似 25 + 共同稀有 15 + 接歌 10。冷门本命撞上分量最重，热门本命只给低分。首次匹配接歌未计，前三项按 90 折算到 100 定档，接歌后按满分 100 重算。收藏不进计算，只认本命五位。",
-          "双模式：同频匹配按你的 5 位本命与喜欢的风格优先配同类；随机匹配不看风格，任何风格都可能配到。口味设定存档复用，随时可改。",
+          "同频匹配按你的 5 位本命优先配共同本命多的人，风格按本命自动算；随便配一个不看风格，任何风格都可能配到。本命存档复用，随时可改。",
           "在线人数是真实聚合（全站在线 / 两队列等待 / 正在聊天对数），只显示人数，不显示谁在线、不显示位置。没人时就诚实显示等待。",
-          "匹配聊天是单独模式、无限制次数：不扣抽卡次数，聊完点「结束并再匹配一个」按当前模式立刻配下一位，无限循环。",
+          "匹配聊天无限制次数：不扣抽卡次数，聊完点「结束 · 换一个」按当前方式立刻配下一位，无限循环。",
           "聊天只发文字和站内歌卡，禁图片、外链与联系方式，系统自动拦截。聊天消息实时转发、不存服务器；举报材料保留 180 天。",
           "举报分四类：骚扰 / 未成年嫌疑 / 广告引流 / 其他。拉黑后本次连接内不再配到对方。",
-          "退出永远体面：点「结束并再匹配一个」对方只看到聊天结束，不会知道你去配了谁。",
+          "退出永远体面：点「结束 · 换一个」对方只看到聊天结束，不会知道你去配了谁。",
         ],
         langName: { zh: "中文", en: "English", both: "中英都可以" },
         tierSuffix: "同频",
+        onlineNow: (n) => `在线 ${n} 人`,
+        waitingNow: (n) => `现在 ${n} 人等`,
+        myFavLabel: "我的本命 · 5 张",
+        heroLine1: "找个听歌", heroLine2a: "同频", heroLine2b: "的人聊聊",
+        moreMenu: "更多：聊过的人、改本命、规则",
+        youBothLike: "你们都喜欢",
+        styleClose: "你们的风格很接近",
+        noPressure: "聊不来也没关系，随时换一个。",
+        firstInLine: "你排第 1 位，有人来立刻配",
+        switchFaster: "换随便配，更快", switchSame: "换同频匹配试试",
+        morePlay: "更多玩法",
+        chatAbout: (name) => `聊聊 ${name} 吧`,
         posterNote: "同频名片海报。存进相册，发给朋友扫同频码算档位。",
         matchPosterNote: "同频卡海报。存进相册，留住这一频。",
         loading: "同频…",
@@ -13489,9 +13755,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var EN = {
         title: "同频", sub: "SAME FREQUENCY", tagline: "LISTEN · PULL · RESONATE",
         back: "Back", prototype: "Live · you match real people",
-        entryTitle: "Match & chat · two modes", entrySummaryTitle: "Match & chat · two modes",
-        entrySubNew: "Set 5 favorites + styles you like first",
-        entrySubReady: "Same-frequency or random · unlimited",
+        entryTitle: "Find someone on your frequency", entrySummaryTitle: "Find someone on your frequency",
+        entrySubNew: "Pick your 5 favorites first",
+        entrySubReady: "Talk favorites and the song on repeat.",
         entryBadge: "Unlimited",
         demoBadge: "Live",
         connConnecting: "Connecting…", connOnline: "Live", connOffline: "Disconnected · reconnecting",
@@ -13503,42 +13769,42 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         liveQueueSamePre: "", liveQueueSamePost: " waiting · same-frequency",
         liveQueueRandomPre: "", liveQueueRandomPost: " waiting · random",
         liveNote: "Real live counts · numbers only, never who",
-        searchingSame: "Finding someone on your frequency",
-        searchingRandom: "Matching someone at random",
-        searchingSub: "Looking for a real person by your 5 favorites and styles — they reveal as soon as you match.",
-        searchingRandomSub: "Style-blind: a real person of any taste can turn up. They reveal as soon as you match.",
+        searchingSame: "Same-frequency matching",
+        searchingRandom: "Matching anyone",
+        searchingSub: "Shared favorites first — they reveal as soon as you match.",
+        searchingRandomSub: "Any style — chat as soon as you match.",
         searchingQueue: (same, random) => `Same-frequency queue ${same} · Random queue ${random} (including you)`,
         searchingOnline: (online) => `${online} people online right now`,
         searchingWaited: (sec) => `Waiting ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
-        searchingHonest: "When few people are on, matching takes a while — you reveal the moment someone joins. Or pull cards and come back when it is busier.",
+        searchingHonest: "Few people on — matching anyone is faster",
         searchingOffline: "Connection to the live pool dropped — reconnecting. You will keep your place in the queue.",
-        searchingCancel: "Not now — go back",
+        searchingCancel: "Cancel",
         revealKicker: "Matched",
-        peerFavLabel: "Their 5 favorites · No. 1 is the headliner",
+        peerFavLabel: "Their favorites · 5",
         chatEmpty: (name) => `Send a song card first, or talk about their headliner ${name}.`,
-        songMine: "My favorites · tap one to send",
-        songTheirs: "Their favorites · tap one to answer",
-        peerOnline: "They're online · real person", peerTyping: "They're typing", peerUnknown: "Preview · not a real person",
-        matchTitle: "Match & chat · two modes",
-        matchBody: "Set your taste first, then pick a mode: same-frequency for your kind, random for fate. Anonymous chat, unlimited — never costs a card pull.",
+        songMine: "My favorites · tap to send",
+        songTheirs: "Their favorites · tap to send",
+        peerOnline: "Online", peerTyping: "Typing", peerUnknown: "Preview · not a real person",
+        matchTitle: "Find someone on your frequency",
+        matchBody: "Talk favorites and the song on repeat.",
         step1: "Set your taste", step2: "Pick a mode", step3: "Chat · match again",
         step1Sub: "5 favorites + styles you like", step2Sub: "Same-frequency by taste · random any style",
         step3Sub: "Unlimited — match again after",
-        sameMode: "Same-frequency", sameModeSub: "Matched by your favorites & styles — tap to match",
-        randomMode: "Random", randomModeSub: "Any style can turn up — tap to match",
-        needTasteFirst: "Set your taste first — then match right away",
-        modeNeedTaste: "No taste set yet · tap to set it first",
+        sameMode: "Same-frequency match", sameModeSub: "Shared favorites first",
+        randomMode: "Match anyone", randomModeSub: "Any style",
+        needTasteFirst: "Pick 5 favorites first — then match right away",
+        modeNeedTaste: "No favorites yet · tap to pick first",
         modeTitle: "Pick how to match", modeNote: "Tap one to start matching; chat as soon as they reveal. Both are unlimited.",
-        myTaste: "My taste", editTaste: "Edit taste", editTasteSub: "Change favorites & styles",
-        tasteFav: "My 5 favorites", tasteFavNote: "No. 1 matters most · tap a card to edit",
+        myTaste: "My favorites", editTaste: "Edit favorites", editTasteSub: "Change your top 5",
+        tasteFav: "My favorites · 5", tasteFavNote: "No. 1 matters most",
         tasteStyles: "Styles I like", theirStyles: "Styles they like",
         myCardSub: "Your card & frequency code", bookSub: "Everyone you've met",
         chainSub: "Trade tracks with regulars", rulesSub: "18+ and safety rules",
         commonStyles: (names) => `Shared styles ${names}`,
         startMatch: "Start matching", startChat: "Start chatting",
-        gateTitle: "Set your taste, then match & chat",
-        gateBody: "Pick your 5 favorite artists and the styles you like. Then both modes open: same-frequency for your kind, random for any style. Chat right away, then match again — unlimited.",
-        pickFav: "Set my taste",
+        gateTitle: "Pick 5 favorites first",
+        gateBody: "Pick your 5 favorite artists — styles are worked out from them automatically. Then match same-frequency or anyone, chat right away, swap whenever — unlimited.",
+        pickFav: "Pick 5 favorites",
         unlimitedNote: "Unlimited matches · never costs a card pull",
         poolNote: (online, waiting) => `Live pool · ${online} online · ${waiting} waiting`,
         myCard: "My card", book: "People you've met", chain: "Track chain", rulesNav: "Rules",
@@ -13546,9 +13812,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         inviteTitle: "Frequency code · preview score", inviteBody: "Send your code to a friend, or paste theirs to compute your tier together. This is a preview score, not a live match.",
         invitePaste: "Paste a friend's code", inviteGo: "Compute", inviteBad: "That code doesn't check out — paste it again.",
         copyCode: "Copy my code", copied: "Code copied. A friend can paste it to compute your tier.",
-        setupTitle: "Set your taste", setupNote: "First pick your 5 favorite artists (the first matters most), then the styles you like. It saves — next time you match right away, and you can edit anytime.",
-        pickStylesTitle: "Styles you like", pickStylesNote: "Pick any of the 8 styles, at least one. Same-frequency matching uses them to find your kind.",
-        needStyle: "Pick at least one style you like",
+        setupTitle: "Who are your top 5?", setupNote: "Tap 5 artists — the first matters most. Styles are worked out from these 5 automatically. It saves, so next time you match right away.",
+        pickStylesTitle: "Styles, automatically", pickStylesNote: "Worked out from your 5 — nothing extra to pick.",
+        needStyle: "Pick all 5 to start",
         search: "Search artists", all: "All", ownedLit: "Collected", notOwned: "Not collected",
         pickFavHint: "Tap an artist card to make them a favorite — pick 5. Tap again to undo.",
         poolHint: "Tap a category to see only that kind of artist; the number is how many there are.",
@@ -13557,7 +13823,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         poolChipAria: (name, n) => `${name} category, ${n} artists, tap to see only these`,
         startChatSub: "Tap to start chatting with them", settleSub: "End this one and save it to people you've met",
         selected: (n) => `${n} / 5 chosen`, langTag: "Message language", langZh: "中文", langEn: "English", langBoth: "Either",
-        ageConfirm: "I am 18 or older", saveCard: "Save taste & match",
+        ageConfirm: "I am 18 or older", saveCard: "These 5 — start",
         needFive: (n) => n > 0 ? `${n} more to pick` : "Choose all five",
         needAge: "Tick the 18+ box to start",
         cardTitle: "Your card is ready", headliner: "Headliner", savePoster: "Save poster", editFav: "Edit favorites",
@@ -13568,11 +13834,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         fogTitle: "Guess their favorite", fogBody: "Guess or don't — this is optional. Back at the reveal you can start chatting.",
         guessTitle: "Guess one of their favorites", guessRight: "Got it.", guessWrong: (name) => `Not quite. Their headliner is ${name}.`,
         revealBtn: "See who it is", skipGuess: "Skip — just show me",
-        commonFav: "Shared favorite", noCommonFav: "No shared favorite — the styles lean close",
+        commonFav: "Shared favorite", noCommonFav: "No shared favorite",
         styleNear: (pool, pct) => `${pool} similarity ${pct}%`,
         commonRare: (names) => `Shared rare ${names}`,
         scoreLine: (s) => `Match ${s}`,
-        nextPack: "Match someone else", connectFirst: "Break the ice with a track (optional)", fogOptional: "Fog guess (optional)",
+        nextPack: "Someone else", connectFirst: "Break the ice with a track (optional)", fogOptional: "Fog guess (optional)",
         report: "Report", block: "Block", blocked: "Blocked. You will not match them again this session.",
         reported: "Report sent.",
         reportCats: { harassment: "Harassment", minor: "Possible minor", spam: "Spam / ads", other: "Other" },
@@ -13582,11 +13848,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         toChat: "Start chatting",
         chatTitle: "Chat", chatWindow: "Live chat with a real person · text and in-site song cards only",
         chatRule: "No contact details or outside links — they are blocked automatically.",
-        chatPlaceholder: "Say something about this track…", send: "Send", sendSong: "Send a song card",
-        contactBlocked: "That message carries contact details or a link, so it was held back.",
+        chatPlaceholder: "Say something…", send: "Send", sendSong: "Send a song card",
+        contactBlocked: "Keep it here for now — contact details and links are held back.",
         exampleReplyTag: "Preview demo reply",
-        settleBtn: "End chat",
-        endAndAgain: "End & match someone else",
+        settleBtn: "End chat (save)",
+        endAndAgain: "End · someone else",
         settleTitle: "That chat has ended",
         settleBody: "This match is saved in your book. Match someone else whenever — unlimited.",
         peerEnded: "They ended this chat.",
@@ -13597,11 +13863,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         rateLimited: "Too fast — slow down a little.",
         sensitiveBlocked: "That message was blocked. Try saying it differently.",
         partnerGone: "They have already left.",
-        needAgeLive: "Set your taste and confirm 18+ before live matching.",
+        needAgeLive: "Pick 5 favorites and confirm 18+ before matching.",
         selfDisconnected: "Your connection to the live pool dropped, so this chat has ended.",
         settleStats: (seconds, messages) =>
           `${Math.floor(seconds / 60)}m ${seconds % 60}s · ${messages} messages`,
-        again: "Match someone else", backHome: "Back home", viewBook: "People you've met",
+        again: "Someone else", backHome: "Back home", viewBook: "People you've met",
         bookEmpty: "Nobody yet. Start matching, chat, save — they'll live here.",
         regular: "Regular chain",
         chainTitle: "Regulars · track chain", chainEmpty: "No regulars yet. Settle a round, then come back from the book.",
@@ -13612,17 +13878,29 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         rulesTitle: "Same Frequency rules",
         rules: [
           "Taste only: cards show no gender and there is no gender filter. 18+ to enter.",
-          "Both modes match you with real people. The D.KAI card and frequency codes are clearly labeled previews only — they never enter the live pool or impersonate anyone.",
+          "Same-frequency matching and matching anyone both pair you with real people. The D.KAI card and frequency codes are clearly labeled previews only — they never enter the live pool or impersonate anyone.",
           "Scoring: shared-favorite rarity 50 + style similarity 25 + shared rare 15 + connect 10. Cold favorites colliding count most; hot favorites count little. On a first match the connect points are not yet counted, so the first three parts scale from 90 to 100; after connecting, the full 100 applies. Collecting never enters the score — only your five favorites do.",
-          "Two modes: same-frequency matches by your 5 favorites and the styles you like; random ignores style — anyone can turn up. Your taste setting is saved and editable anytime.",
+          "Same-frequency matching puts shared favorites first, with styles worked out from your 5 automatically; matching anyone ignores style — anyone can turn up. Your favorites are saved and editable anytime.",
           "Online counts are real aggregates (online / waiting in each queue / chats in progress) — numbers only, never who or where. When nobody is on, it honestly shows the wait.",
-          "Matching is a standalone mode with unlimited matches: it never costs a card pull, and End & match someone else deals the next person in the same mode right away.",
+          "Matching is a standalone mode with unlimited matches: it never costs a card pull, and End · someone else deals the next person the same way right away.",
           "Chat is text and in-site song cards only — no images, links or contact details; they are blocked automatically. Messages are relayed live and not stored on the server; report material is kept 180 days.",
           "Reports: harassment / possible minor / spam / other. Blocking keeps you from matching them again this session.",
-          "Leaving is always graceful: End & match someone else only shows them the chat ended — never who you matched next.",
+          "Leaving is always graceful: End · someone else only shows them the chat ended — never who you matched next.",
         ],
         langName: { zh: "中文", en: "English", both: "中文 / English" },
         tierSuffix: "",
+        onlineNow: (n) => `${n} online`,
+        waitingNow: (n) => `${n} waiting now`,
+        myFavLabel: "My favorites · 5",
+        heroLine1: "Find someone", heroLine2a: "on your frequency", heroLine2b: " to chat",
+        moreMenu: "More: people you've met, edit favorites, rules",
+        youBothLike: "You both like",
+        styleClose: "Your styles run close",
+        noPressure: "Not clicking is fine — swap anytime.",
+        firstInLine: "You're first in line — you'll match the moment someone joins",
+        switchFaster: "Match anyone instead — faster", switchSame: "Try same-frequency matching",
+        morePlay: "More ways to play",
+        chatAbout: (name) => `Ask about ${name}`,
         posterNote: "Your frequency card poster. Save it to photos and share the code.",
         matchPosterNote: "Same Frequency card poster. Save it to photos and keep this one.",
         loading: "Tuning…",
@@ -13798,7 +14076,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       var match = null; // {kind,code,mode,favorites,styles,language,creator,score,tier,commonFavorites,commonRare,topPool,stylePct,neighbor,destiny,breakdown}
       var chatLog = [], chatStart = 0, endedNote = "", typingUntil = 0;
       var searchStart = 0, searchTimer = null, previewTimer = null;
-      var showPicker = false, showReport = false, guessPick = null;
+      var showPicker = false, showReport = false, guessPick = null, menuOpen = false;
       var connect = null, finalScore = null, settleStats = { seconds: 0, messages: 0 };
       var draft = null, draftPool = "all", draftQuery = "";
       var inviteRaw = "", chainCode = null, chainQuery = "";
@@ -13821,7 +14099,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       var conn = { status: "connecting", presence: null, code: null };
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
-      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, everOnline = false;
+      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, everOnline = false, disconnectNotified = false;
       var connStartedAt = 0, lastOkAt = 0;
       var started = false;
 
@@ -13902,6 +14180,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (ws === sock) ws = null;
           clearInterval(pingTimer); clearTimeout(welcomeTimer);
           wsWelcomed = false;
+          /* 握手超时已先切中转时，这个迟到的 onclose 不再把
+             中转已恢复的在线状态打回连接中，也不再重复触发轮询。 */
+          if (relayMode) return;
+          if (lastEventAt) lastOkAt = Math.max(lastOkAt, lastEventAt);
           /* 长连接断开先切中转：保留最后人数，状态只短暂显示连接中，
              中转接上就恢复真人实时，不再长期挂已断开和横线。 */
           if (conn.status === "online") conn.status = "connecting";
@@ -13959,7 +14241,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
              聊天/歌卡/举报类命令永远只走 POST 正文，不进 URL。 */
           var payload = btoa(unescape(encodeURIComponent(JSON.stringify(wire))))
             .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-          req = fetch(relayUrl() + "?session=" + encodeURIComponent(relaySession) + "&cmd=" + payload,
+          req = fetch(relayUrl() + "?session=" + encodeURIComponent(relaySession) + "&ack=" + relayAckSeq + "&cmd=" + payload,
             { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
         } else {
           /* 简单请求：text/plain 不触发 CORS 预检。旧版 application/json
@@ -13975,7 +14257,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         req.then(function (r) { return r.json(); }).then(function (data) {
           if (abortTimer) clearTimeout(abortTimer);
           if (!data || data.ok !== true) throw new Error("relay");
-          relayFailures = 0; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
+          relayFailures = 0; disconnectNotified = false; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
           try { sessionStorage.setItem("udg-live-backend", backendHost()); } catch (e) {}
           var wasOffline = conn.status !== "online";
           conn.status = "online"; everOnline = true;
@@ -14031,7 +14313,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               !relayQueue.some(function (q) { return q.type === c.type; });
           });
           relayQueue = keep.concat(relayQueue);
-          if (relayFailures === 4 && everOnline && Date.now() - lastOkAt > 12000) onDisconnected();
+          /* 闩锁判定：快速重试时第 4 次失败可能还没满 12 秒，
+             旧版只认 ===4 会永远错过断连处理，聊天页假装还连着。
+             现在满条件就触发一次，恢复成功后闩锁复位。 */
+          if (!disconnectNotified && relayFailures >= 4 && everOnline && Date.now() - lastOkAt > 12000) {
+            disconnectNotified = true;
+            onDisconnected();
+          }
           render();
           /* 前两轮轮换入口快速重试，之后才退避，恢复不再等十几秒。 */
           scheduleRelay(relayFailures <= 2 ? 350 : Math.min(8000, 1200 * (relayFailures - 1)));
@@ -14143,6 +14431,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function handleEvent(ev) {
         lastEventAt = Date.now();
+        if (!relayMode) { lastOkAt = lastEventAt; connDiag.lastOkAt = lastOkAt; }
         if (ev.type === "welcome") {
           wsWelcomed = true; clearTimeout(welcomeTimer);
           conn.status = "online"; everOnline = true; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
@@ -14235,7 +14524,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         mode = m.mode; match = m; settled = false;
         chatStart = m.kind === "live" ? Date.now() : 0; typingUntil = 0; endedNote = ""; unreadNew = 0;
         guessPick = null; connect = null; finalScore = null;
-        chatLog = []; showPicker = false; showReport = false;
+        chatLog = []; showPicker = false; showReport = false; menuOpen = false;
         view = "reveal";
         lastHtml = ""; render();
         scrollWrapTop();
@@ -14279,8 +14568,21 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function startSearchTicker() {
         clearInterval(searchTimer);
+        var healAt = 0;
         searchTimer = setInterval(function () {
-          if (view === "searching") render(); else clearInterval(searchTimer);
+          if (view !== "searching") { clearInterval(searchTimer); return; }
+          /* 排队自愈：连着真人池、等了 8 秒以上，但服务端队列里
+             一个人都没有（含自己），说明 join 在通道切换时丢了——
+             自动补发一次，不让用户对着空气排队。补发间隔至少 10 秒，
+             正常排队时队列含自己，不会误触发。 */
+          if (matchKindSearching() && conn.status === "online" && conn.presence &&
+              Date.now() - searchStart > 8000 && Date.now() - healAt > 10000 &&
+              (mode === "random" ? conn.presence.queueRandom : conn.presence.queueSame) === 0) {
+            healAt = Date.now();
+            var p = profileCmd(); if (p) send(p);
+            send({ type: "join_queue", mode: mode });
+          }
+          render();
         }, 1000);
       }
       function cancelSearch() {
@@ -14477,72 +14779,31 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (!el.dataset.fxWatched) { el.dataset.fxWatched = "1"; fxObserver.observe(el); }
         });
       }
-      function stepsHtml(c, current, done) {
-        var steps = [
-          { label: c.step1, sub: c.step1Sub }, { label: c.step2, sub: c.step2Sub }, { label: c.step3, sub: c.step3Sub }
-        ];
-        return '<ol class="res-steps" aria-label="' + esc(c.step1 + " · " + c.step2 + " · " + c.step3) + '">' +
-          steps.map(function (s, i) {
-            return '<li class="' + (done[i] ? "is-done" : "") + (i === current ? " is-current" : "") + '"' +
-              (i === current ? ' aria-current="step"' : "") + ">" +
-              '<span class="lat res-step-no" aria-hidden="true">' + (done[i] ? "✓" : i + 1) + "</span>" +
-              '<span class="res-step-copy"><span class="res-step-label">' + s.label + '</span>' +
-              '<span class="res-step-sub">' + s.sub + "</span></span>" +
-              (i < 2 ? '<span class="res-step-arrow" aria-hidden="true">→</span>' : "") + "</li>";
-          }).join("") + "</ol>";
-      }
-      function presenceHtml(c) {
-        var p = conn.presence;
-        var online = p ? p.online : null;
-        var matching = p ? p.queueSame + p.queueRandom : null;
-        var cells = [
-          { label: c.liveBrowsing, value: p ? p.browsing : null, unit: c.livePeopleUnit, sub: null, key: "browsing" },
-          { label: c.liveWaiting, value: matching, unit: c.livePeopleUnit, sub: p ? c.liveQueueSplit(p.queueSame, p.queueRandom) : null, key: "waiting" },
-          { label: c.liveChatting, value: p ? p.chattingPairs : null, unit: c.livePairsUnit, sub: null, key: "chatting" }
-        ];
-        return '<section class="res-presence" aria-label="' + esc(c.liveTitle + " " + (online == null ? "—" : online) + " " + c.livePeopleOnline + " · " + c.liveWaiting + " " + (matching == null ? "—" : matching) + " · " + c.liveChatting + " " + (p ? p.chattingPairs : "—") + " " + c.livePairsUnit + " · " + connLabel(c)) + '">' +
-          '<span class="res-presence-flow" aria-hidden="true"></span>' +
-          '<div class="res-presence-head"><span class="res-presence-kicker">' +
-          liveDot(conn.status !== "online") + c.liveTitle + "</span>" + connBadge(c) + "</div>" +
-          '<div class="res-presence-big">' +
-          (online == null ? '<span class="lat res-presence-big-num" aria-hidden="true">—</span>' : numHtml("online", online, "res-presence-big-num")) +
-          '<span class="res-presence-big-unit">' + c.livePeopleOnline + "</span></div>" +
-          '<div class="res-presence-cells">' + cells.map(function (cell) {
-            return '<div class="res-presence-cell"><span class="res-presence-cell-label">' + cell.label + "</span>" +
-              '<span class="res-presence-cell-value">' + numHtml(cell.key, cell.value) +
-              (cell.unit ? '<span class="res-presence-cell-unit">' + cell.unit + "</span>" : "") + "</span>" +
-              (cell.sub ? '<span class="res-presence-cell-sub lat">' + cell.sub + "</span>" : "") + "</div>";
-          }).join("") + "</div>" +
-          '<p class="res-presence-note">' + (conn.status === "online" ? c.liveNote : connLabel(c)) + "</p></section>";
-      }
       function dualHtml(c, ready) {
         var p = conn.presence;
         var modes = [
-          { mode: "same", title: c.sameMode, sub: c.sameModeSub, cls: "is-same", queue: p ? p.queueSame : null, pre: c.liveQueueSamePre, post: c.liveQueueSamePost },
-          { mode: "random", title: c.randomMode, sub: c.randomModeSub, cls: "is-random", queue: p ? p.queueRandom : null, pre: c.liveQueueRandomPre, post: c.liveQueueRandomPost }
+          { mode: "same", title: c.sameMode, sub: c.sameModeSub, cls: "is-same", queue: p ? p.queueSame : null, icon: "◎" },
+          { mode: "random", title: c.randomMode, sub: c.randomModeSub, cls: "is-random", queue: p ? p.queueRandom : null, icon: "⚄" }
         ];
         return '<div class="res-dual">' + modes.map(function (m) {
-          var aria = (ready ? m.title + " — " + m.sub : m.title + " — " + c.modeNeedTaste) +
-            " · " + m.pre + (m.queue == null ? "—" : m.queue) + m.post + " · " + connLabel(c);
+          var aria = ready
+            ? m.title + " — " + m.sub + " · " + (m.queue == null ? connLabel(c) : c.waitingNow(m.queue))
+            : m.title + " — " + c.modeNeedTaste;
+          var parts = c.waitingNow(0).split("0");
           return '<button type="button" data-act="' + (ready ? "match" : "setup") + '" data-mode="' + m.mode +
             '" aria-label="' + esc(aria) + '" class="res-dual-btn ' + m.cls + (ready ? " is-ready" : " is-locked") + '">' +
             '<span class="res-dual-shine" aria-hidden="true"></span>' +
-            '<span class="res-dual-title">' + m.title + "</span>" +
-            '<span class="res-dual-sub">' + (ready ? m.sub : c.modeNeedTaste) + "</span>" +
-            '<span class="res-dual-queue">' + liveDot(m.mode === "same" || conn.status !== "online") +
-            "<span>" + m.pre + numHtml("queue-" + m.mode, m.queue) + m.post + "</span></span>" +
-            '<span class="res-dual-badge">' + c.entryBadge + "</span></button>";
+            '<span class="res-dual-icon" aria-hidden="true">' + m.icon + "</span>" +
+            '<span class="res-dual-copy"><span class="res-dual-title">' + m.title + "</span>" +
+            '<span class="res-dual-sub">' + (ready ? m.sub : c.modeNeedTaste) + "</span></span>" +
+            '<span class="res-dual-queue">' +
+            (m.queue == null ? '<span aria-hidden="true">—</span>'
+              : esc(parts[0]) + numHtml("queue-" + m.mode, m.queue) + esc(parts[1] || "")) +
+            "</span>" +
+            '<span class="res-dual-chev" aria-hidden="true">›</span></button>';
         }).join("") + "</div>";
       }
-      function styleTagsHtml(c, label, styles, mine) {
-        if (!styles || !styles.length) return "";
-        return '<div class="res-style-tags" aria-label="' + esc(label) + '">' +
-          '<span class="res-style-tags-label">' + label + "</span>" +
-          styles.map(function (st) {
-            return '<span class="res-style-tag lat' + (mine && mine.indexOf(st) >= 0 ? " is-shared" : "") + '">' + esc(poolName(st)) + "</span>";
-          }).join("") + "</div>";
-      }
-      function fanHtml(names, fog, small) {
+      function fanHtml(names, fog, small, highlight) {
         var slots = [
           { left: "50%", w: small ? 92 : 132, rot: 0, z: 5, y: 0 },
           { left: "31%", w: small ? 76 : 108, rot: -7, z: 4, y: 10 },
@@ -14554,13 +14815,16 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           names.map(function (n, i) {
             var slot = slots[i], card = cardOf(n);
             if (!slot || !card) return "";
-            return '<div class="res-fan-card" style="left:' + slot.left + ";width:" + slot.w + "px;z-index:" + slot.z +
+            var lit = !!(highlight && highlight.indexOf(n) >= 0);
+            return '<div class="res-fan-card' + (lit ? " is-common" : "") + '" style="left:' + slot.left + ";width:" + slot.w + "px;z-index:" + (lit ? 6 : slot.z) +
               ";--fan-y:" + slot.y + "px;--fan-rot:" + slot.rot + "deg;--fan-delay:" + (i * 90) + "ms" +
-              ";border-color:" + (i === 0 ? "rgba(232,213,168,.9)" : "rgba(200,204,212,.35)") +
-              ";box-shadow:" + (i === 0 ? "0 18px 44px rgba(0,0,0,.75),0 0 26px rgba(205,178,135,.28)" : "0 12px 30px rgba(0,0,0,.65)") + '">' +
+              ";border-color:" + (lit ? "rgba(255,215,106,.98)" : i === 0 ? "rgba(232,213,168,.9)" : "rgba(200,204,212,.35)") +
+              ";box-shadow:" + (lit ? "0 18px 44px rgba(0,0,0,.75),0 0 34px rgba(255,205,92,.55)" : i === 0 ? "0 18px 44px rgba(0,0,0,.75),0 0 26px rgba(205,178,135,.28)" : "0 12px 30px rgba(0,0,0,.65)") + '">' +
               '<img src="' + (small ? imgOf(card) : fullImgOf(card)) + '" alt="' + (fog ? "" : esc(n)) + '" draggable="false" loading="lazy" decoding="async"' +
               (fog ? ' style="filter:grayscale(1) brightness(.32) contrast(1.15) blur(3px)"' : "") + ">" +
-              (fog ? '<span class="res-fan-q">?</span>' : "") + "</div>";
+              (fog ? '<span class="res-fan-q">?</span>'
+                : '<span class="lat res-fan-name">' + esc(n) + "</span>" +
+                  (lit ? '<span class="res-fan-star" aria-hidden="true">★</span>' : "")) + "</div>";
           }).join("") + "</div>";
       }
       function styleBarsHtml(names, gold) {
@@ -14606,85 +14870,91 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 2 4 8l6 6" stroke="#c8ccd4" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
           '<div class="res-top-center"><div class="res-top-title" lang="zh">' + c.title + '</div>' +
           '<div class="lat res-top-sub">' + c.sub + "</div></div>" +
-          '<span class="res-top-spacer" aria-hidden="true"></span></div>';
+          '<button type="button" data-act="menu-open" aria-label="' + esc(c.moreMenu) + '" class="res-menu-btn">···</button></div>';
       }
-      function safetyHtml(c) {
-        var html = '<div class="res-safety-row">' +
-          '<button type="button" data-act="toggle-report">' + c.report + '</button><span aria-hidden="true">·</span>' +
-          '<button type="button" data-act="block">' + c.block + "</button></div>";
-        if (showReport) {
-          html += '<div class="res-report-row" role="group" aria-label="' + esc(c.report) + '">' +
-            ["harassment", "minor", "spam", "other"].map(function (cat) {
-              return '<button type="button" class="res-chip" data-act="report" data-cat="' + cat + '">' + c.reportCats[cat] + "</button>";
-            }).join("") + "</div>";
+      function drawerHtml(c) {
+        if (!menuOpen) return "";
+        var html = '<div class="res-drawer-wrap" role="dialog" aria-modal="true" aria-label="' + esc(c.moreMenu) + '">' +
+          '<button type="button" class="res-drawer-scrim" data-act="menu-close" aria-label="' + esc(c.back) + '"></button>' +
+          '<div class="res-drawer"><div class="res-drawer-head"><span>' + esc(c.moreMenu.split("：")[0].split(":")[0]) + "</span>" +
+          '<button type="button" data-act="menu-close" aria-label="' + esc(c.back) + '">✕</button></div>';
+        if (match && (view === "reveal" || view === "fog" || view === "chat" || view === "connect")) {
+          if (match.kind !== "live" && view === "reveal") {
+            html += '<button type="button" class="res-drawer-item" data-act="connect">' + c.connectFirst + "</button>" +
+              '<button type="button" class="res-drawer-item" data-act="fog">' + c.fogOptional + "</button>";
+          }
+          if (view === "chat") {
+            html += '<button type="button" class="res-drawer-item" data-act="end-chat" aria-label="' +
+              esc(c.settleBtn + " — " + c.settleSub) + '">' + c.settleBtn +
+              "<span>" + c.settleSub + "</span></button>";
+          }
+          html += '<button type="button" class="res-drawer-item" data-act="toggle-report" aria-expanded="' + showReport + '">' + c.report + "</button>";
+          if (showReport) {
+            html += '<div class="res-report-row" role="group" aria-label="' + esc(c.report) + '">' +
+              ["harassment", "minor", "spam", "other"].map(function (cat) {
+                return '<button type="button" class="res-chip" data-act="report" data-cat="' + cat + '">' + c.reportCats[cat] + "</button>";
+              }).join("") + "</div>";
+          }
+          html += '<button type="button" class="res-drawer-item is-danger" data-act="block">' + c.block + "</button>";
         }
+        html += '<button type="button" class="res-drawer-item" data-act="book">' + c.book +
+          "<span>" + c.bookSub + "</span></button>" +
+          '<button type="button" class="res-drawer-item" data-act="setup">' + c.editFav +
+          "<span>" + c.editTasteSub + "</span></button>";
+        if (taste && taste.favorites && taste.favorites.length === 5) {
+          html += '<button type="button" class="res-drawer-item" data-act="card">' + c.myCard +
+            "<span>" + c.myCardSub + "</span></button>";
+        }
+        html += '<button type="button" class="res-drawer-item" data-act="chain">' + c.chain +
+          "<span>" + c.chainSub + "</span></button>" +
+          '<button type="button" class="res-drawer-item" data-act="rules">' + c.rulesNav +
+          "<span>" + c.rulesSub + "</span></button></div></div>";
         return html;
       }
 
-      /* ---------- 匹配专区首页 ---------- */
+      /* ---------- 匹配页（简单版：卡扇 + 一句话 + 两大按钮） ---------- */
       function homeHtml(c) {
         var ready = tasteReady();
-        var html = '<section class="res-mt4">' + presenceHtml(c);
-        html += '<h2 class="res-gate-title">' + c.matchTitle + '</h2><p class="res-lede">' + (ready ? c.matchBody : c.gateBody) + "</p>";
-        html += stepsHtml(c, ready ? 1 : 0, [ready, false, false]);
-        if (taste && taste.favorites && taste.favorites.length === 5) {
-          html += '<div class="res-taste"><div class="res-taste-head">' +
-            '<h3><span class="lat res-section-no" aria-hidden="true">1</span>' + c.myTaste + "</h3>" +
-            '<button type="button" class="res-taste-edit" data-act="setup" aria-label="' + esc(c.editTaste + " — " + c.editTasteSub) + '">' +
-            '<span class="res-taste-edit-shine" aria-hidden="true"></span>' +
-            '<span class="res-taste-edit-main">' + c.editTaste + ' <span aria-hidden="true">›</span></span>' +
-            '<span class="res-taste-edit-sub">' + c.editTasteSub + "</span></button></div>" +
-            '<p class="res-taste-fav-head"><span>' + c.tasteFav + '</span><span class="res-taste-fav-note">' + c.tasteFavNote + "</span></p>" +
-            '<div class="res-taste-favs">' + taste.favorites.map(function (n, i) {
-              var card = cardOf(n);
-              return '<button type="button" class="res-taste-fav" data-act="setup" aria-label="' + esc(n + " — " + c.editTasteSub) + '">' +
-                (card ? '<img src="' + imgOf(card) + '" alt="" loading="eager" decoding="async" draggable="false">' : "") +
-                '<span class="lat res-taste-fav-no" aria-hidden="true">' + (i + 1) + "</span>" +
-                '<span class="lat res-taste-fav-name"><i style="background:' + (card ? RAR[card.tier].color : "#e8d5a8") + '" aria-hidden="true"></i><span>' + esc(n) + "</span></span></button>";
-            }).join("") + "</div>" +
-            (taste.styles && taste.styles.length
-              ? styleTagsHtml(c, c.tasteStyles, taste.styles, taste.styles)
-              : '<p class="res-taste-need">' + c.needTasteFirst + "</p>") +
-            "</div>";
+        var hasFav = !!(taste && taste.favorites && taste.favorites.length === 5);
+        var pres = conn.presence;
+        var online = pres ? pres.online : null;
+        var html = '<section class="res-home">' +
+          '<div class="res-home-top"><span class="res-online-pill" role="status">' +
+          liveDot(conn.status !== "online") +
+          (online == null ? connLabel(c) : c.onlineNow(online)) + "</span>" +
+          '<span class="res-home-top-note">' +
+          (lang() === "zh" ? "地下音乐 · 抽卡匹配" : "Underground music · pull & match") + "</span></div>";
+        if (hasFav) {
+          html += fanHtml(taste.favorites) +
+            '<p class="res-fan-label"><button type="button" class="res-fan-label-btn" data-act="setup" aria-label="' +
+            esc(c.myFavLabel + " — " + c.editTasteSub) + '">' + c.myFavLabel +
+            ' <span aria-hidden="true">›</span></button></p>';
         } else {
-          html += '<button type="button" class="res-btn-main res-btn-hero" data-act="setup">' + c.pickFav +
-            '<span class="res-btn-sub">' + c.unlimitedNote + "</span></button>";
+          html += '<div class="res-fan-empty" aria-hidden="true">' +
+            [0, 1, 2, 3, 4].map(function () { return '<span class="res-fan-empty-card">?</span>'; }).join("") + "</div>";
         }
-        html += '<h3 class="res-section-title"><span class="lat res-section-no" aria-hidden="true">2</span>' + c.modeTitle + "</h3>" +
-          '<p class="res-section-note">' + c.modeNote + "</p>" + dualHtml(c, ready);
-        if (!ready) html += '<p class="res-pool-note">' + c.needTasteFirst + "</p>";
-        var p = conn.presence;
-        html += '<p class="res-pool-note">' +
-          (p ? c.poolNote(p.online, p.queueSame + p.queueRandom) : connLabel(c)) +
-          " · " + c.prototype + " · 18+</p>";
-        if (taste && taste.favorites && taste.favorites.length === 5) {
-          var chainCount = book.reduce(function (s, b) { return s + ((b.chain || []).length); }, 0);
-          html += '<div class="res-home-grid">' +
-            '<button type="button" class="res-home-cell" data-act="card" aria-label="' + esc(c.myCard + " — " + c.myCardSub) + '">' +
-            '<span class="lat res-home-cell-code">' + esc(myCode()) + "</span><span>" + c.myCard + '</span><span class="res-home-cell-sub">' + c.myCardSub + "</span></button>" +
-            '<button type="button" class="res-home-cell" data-act="book" aria-label="' + esc(c.book + " — " + c.bookSub) + '">' +
-            '<span class="lat res-home-cell-code">' + book.length + "</span><span>" + c.book + '</span><span class="res-home-cell-sub">' + c.bookSub + "</span></button>" +
-            '<button type="button" class="res-home-cell" data-act="chain" aria-label="' + esc(c.chain + " — " + c.chainSub) + '">' +
-            '<span class="lat res-home-cell-code">' + chainCount + "</span><span>" + c.chain + '</span><span class="res-home-cell-sub">' + c.chainSub + "</span></button>" +
-            '<button type="button" class="res-home-cell" data-act="rules" aria-label="' + esc(c.rulesNav + " — " + c.rulesSub) + '">' +
-            '<span class="lat res-home-cell-code">18+</span><span>' + c.rulesNav + '</span><span class="res-home-cell-sub">' + c.rulesSub + "</span></button></div>";
+        html += '<h2 class="res-hero-title">' + c.heroLine1 + "<br>" +
+          '<span class="res-hero-gold">' + c.heroLine2a + "</span>" + c.heroLine2b + "</h2>" +
+          '<p class="res-hero-sub">' + (ready ? c.matchBody : c.entrySubNew) + "</p>" +
+          dualHtml(c, ready) +
+          '<p class="res-pool-note">' + c.unlimitedNote + " · 18+</p>";
+        if (hasFav) {
           var dkaiNames = DKAI_IDS.map(function (id) { var card = cardById(id); return card ? card.name : ""; }).filter(Boolean);
-          html += '<button type="button" class="res-panel res-panel-btn" data-act="dkai">' +
+          html += '<details class="res-more"><summary>' + c.morePlay + "</summary>" +
+            '<button type="button" class="res-panel res-panel-btn" data-act="dkai">' +
             '<span class="res-panel-head"><h3>' + c.dkai + '</h3><span aria-hidden="true">→</span></span>' +
-            '<span class="res-lede">' + c.dkaiNote + "：" + dkaiNames.map(esc).join(" · ") + "</span></button>";
-          html += '<div class="res-panel"><div class="res-panel-head"><h3>' + c.inviteTitle + "</h3></div>" +
+            '<span class="res-lede">' + c.dkaiNote + "：" + dkaiNames.map(esc).join(" · ") + "</span></button>" +
+            '<div class="res-panel"><div class="res-panel-head"><h3>' + c.inviteTitle + "</h3></div>" +
             '<p class="res-lede">' + c.inviteBody + "</p>" +
             '<p class="lat res-my-code">' + esc(encodeInvite(taste.favorites, taste.language || "both")) + "</p>" +
             '<div class="res-chat-input"><input data-role="invite" aria-label="' + esc(c.invitePaste) +
             '" placeholder="SF1-…" maxlength="24" autocapitalize="characters" value="' + esc(inviteRaw) + '">' +
-            '<button type="button" class="res-btn-main" data-act="invite">' + c.inviteGo + "</button></div></div>";
-        } else {
-          html += '<button type="button" class="res-text-btn" data-act="rules">' + c.rulesNav + "</button>";
+            '<button type="button" class="res-btn-main" data-act="invite">' + c.inviteGo + "</button></div></div></details>";
         }
         return html + "</section>";
       }
 
-      /* ---------- 口味设定 ---------- */
+      /* ---------- 选本命（只选 5 位，风格自动算） ---------- */
       function setupHtml(c) {
         if (!draft) openSetup();
         var owned = ownedNames();
@@ -14696,7 +14966,6 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           return true;
         });
         var html = '<section class="res-mt4"><h2 class="res-h2">' + c.setupTitle + '</h2><p class="res-lede">' + c.setupNote + "</p>";
-        html += stepsHtml(c, 0, [false, false, false]);
         html += '<p class="res-section-note res-pick-hint">' + c.pickFavHint + " " + c.selected(draft.favorites.length) + "</p>";
         html += '<div class="res-tray" aria-label="' + esc(c.selected(draft.favorites.length)) + '">' +
           [0, 1, 2, 3, 4].map(function (i) {
@@ -14707,16 +14976,6 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               '" aria-label="' + esc(n + " · " + c.artistUnpick) + '">' +
               (card ? '<img src="' + imgOf(card) + '" alt="" draggable="false">' : "") +
               '<span class="res-tray-no">' + (i + 1) + '</span><span class="lat res-tray-name">' + esc(n) + "</span></button>";
-          }).join("") + "</div>";
-        html += '<h3 class="res-h3">' + c.pickStylesTitle + '</h3><p class="res-lede">' + c.pickStylesNote + "</p>";
-        html += '<div class="res-style-grid" role="group" aria-label="' + esc(c.pickStylesTitle) + '">' +
-          pools().map(function (p) {
-            var on = draft.styles.indexOf(p.id) >= 0;
-            return '<button type="button" aria-pressed="' + on + '" data-act="style" data-pool="' + p.id +
-              '" aria-label="' + esc(poolName(p.id) + " · " + (on ? c.stylePickOn : c.stylePickOff)) +
-              '" class="res-style-pick lat' + (on ? " is-picked" : "") + '">' +
-              "<span>" + esc(poolName(p.id)) + '<span class="res-style-pick-count"> ' + poolCount(p.id) + "</span></span>" +
-              '<span class="res-style-pick-mark" aria-hidden="true">' + (on ? "✓" : "+") + "</span></button>";
           }).join("") + "</div>";
         html += '<input data-role="search" aria-label="' + esc(c.search) + '" placeholder="' + esc(c.search) +
           '" class="res-search" type="search" value="' + esc(draftQuery) + '">';
@@ -14738,7 +14997,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         html += '<div class="res-artist-grid">' + list.map(function (a, i) {
           var isOwned = !!owned[a.name];
           var idx = draft.favorites.indexOf(a.name);
-          var eager = draftPool !== "all" || draftQuery.trim() !== "" || i < 12;
+          var eager = draftPool !== "all" || draftQuery.trim() !== "" || i < 36;
           return '<button type="button" data-act="pick" data-name="' + esc(a.name) + '" aria-pressed="' + (idx >= 0) +
             '" aria-label="' + esc(a.name + " · " + (isOwned ? c.ownedLit : c.notOwned) + " · " + (idx >= 0 ? c.artistUnpick : c.artistPick)) +
             '" style="animation-delay:' + (Math.min(i, 16) * 22) + 'ms" class="res-artist' +
@@ -14751,10 +15010,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             (!isOwned ? '<span class="res-artist-unowned">' + c.notOwned + "</span>" : "") +
             (idx >= 0 ? '<span class="res-artist-no">' + (idx + 1) + "</span>" : "") + "</button>";
         }).join("") + "</div>";
-        var ready = draft.favorites.length === 5 && draft.styles.length >= 1 && draft.ageConfirmed;
+        var ready = draft.favorites.length === 5 && draft.ageConfirmed;
         var saveLabel = draft.favorites.length !== 5
           ? c.needFive(5 - draft.favorites.length) + " · " + c.selected(draft.favorites.length)
-          : draft.styles.length === 0 ? c.needStyle
           : draft.ageConfirmed ? c.saveCard : c.needAge;
         html += '<div class="res-setup-foot">' +
           '<div class="res-lang-row" role="group" aria-label="' + esc(c.langTag) + '"><span>' + c.langTag + "</span>" +
@@ -14778,8 +15036,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
             c.headliner + " " + taste.favorites[0],
             c.langTag + " · " + c.langName[taste.language || "both"]) +
           "</div>" +
-          styleTagsHtml(c, c.tasteStyles, taste.styles, taste.styles) +
-          dualHtml(c, taste.styles.length > 0) +
+          dualHtml(c, tasteReady()) +
           '<p class="res-pool-note">' + c.unlimitedNote + "</p>" +
           '<div class="res-actions">' +
           '<button type="button" class="res-btn" data-act="poster-mine">' + c.savePoster + "</button>" +
@@ -14788,53 +15045,37 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           '<p class="lat res-invite-line">' + esc(invite) + "</p></section>";
       }
 
-      /* ---------- 寻找同频（雷达仪式） ---------- */
+      /* ---------- 等待页（雷达扫卡扇，30 秒给更快选择） ---------- */
       function searchingHtml(c) {
-        var p = conn.presence;
+        var pres = conn.presence;
         var waited = Math.max(0, Math.floor((Date.now() - searchStart) / 1000));
-        var headliner = taste && taste.favorites[0] ? cardOf(taste.favorites[0]) : null;
-        var queueSame = p ? p.queueSame : null, queueRandom = p ? p.queueRandom : null;
-        return '<section class="res-searching" aria-label="' +
-          esc((mode === "same" ? c.searchingSame : c.searchingRandom) + " · " +
-            c.searchingQueue(queueSame == null ? "—" : queueSame, queueRandom == null ? "—" : queueRandom) + " · " + connLabel(c)) + '">' +
+        var queue = pres ? (mode === "same" ? pres.queueSame : pres.queueRandom) : null;
+        var other = mode === "same" ? "random" : "same";
+        return '<section class="res-searching" role="status" aria-label="' +
+          esc((mode === "same" ? c.searchingSame : c.searchingRandom) + " · " + connLabel(c)) + '">' +
           '<div class="res-radar" aria-hidden="true">' +
           '<span class="res-radar-ring"></span><span class="res-radar-ring is-2"></span><span class="res-radar-ring is-3"></span>' +
-          '<span class="res-radar-sweep"></span>' +
-          (headliner ? '<img class="res-radar-face" src="' + imgOf(headliner) + '" alt="" draggable="false">' : "") +
-          '<span class="res-radar-core"></span></div>' +
+          '<span class="res-radar-sweep"></span><span class="res-radar-core"></span></div>' +
+          fanHtml(taste ? taste.favorites : [], false, true) +
           '<h2 class="res-searching-title">' + (mode === "same" ? c.searchingSame : c.searchingRandom) +
           '<span class="res-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></h2>' +
           '<p class="res-lede res-searching-sub">' +
-          (conn.status !== "online" && !previewTimer ? c.searchingOffline
+          (conn.status !== "online" ? c.searchingOffline
+            : queue != null && queue <= 1 ? c.firstInLine
             : mode === "same" ? c.searchingSub : c.searchingRandomSub) + "</p>" +
-          '<div class="res-searching-favs" aria-hidden="true">' +
-          (taste ? taste.favorites : []).map(function (n, i) {
-            var card = cardOf(n);
-            return '<span class="res-searching-fav" style="--wave-delay:' + (i * 160) + 'ms">' +
-              (card ? '<img src="' + imgOf(card) + '" alt="" draggable="false">' : "") +
-              '<span class="lat">' + esc(n) + "</span></span>";
-          }).join("") + "</div>" +
-          '<p class="res-searching-queue">' + liveDot(mode === "same" || conn.status !== "online") +
-          "<span>" + c.liveQueueSamePre + numHtml("queue-same", queueSame) + c.liveQueueSamePost +
-          " · " + c.liveQueueRandomPre + numHtml("queue-random", queueRandom) + c.liveQueueRandomPost + "</span>" +
-          connBadge(c) + "</p>" +
-          '<p class="res-searching-honest">' +
-          (p ? c.searchingOnline(p.online) + " · " : "") +
-          '<span class="lat">' + c.searchingWaited(waited) + "</span>" +
-          (waited >= 8 && conn.status === "online" ? " · " + c.searchingHonest : "") + "</p>" +
-          '<div class="res-searching-bar" aria-hidden="true"><i></i></div>' +
-          '<button type="button" class="res-text-btn" data-act="cancel-search">' + c.searchingCancel + "</button></section>";
+          '<p class="res-searching-queue">' + liveDot(conn.status !== "online") +
+          "<span>" + (queue == null ? connLabel(c) : c.waitingNow(queue)) +
+          (pres ? " · " + c.onlineNow(pres.online) : "") +
+          ' · <span class="lat">' + c.searchingWaited(waited) + "</span></span></p>" +
+          (waited >= 30 && conn.status === "online"
+            ? '<button type="button" class="res-btn-main res-btn-big" data-act="switch-mode" data-mode="' + other + '">' +
+              (mode === "same" ? c.switchFaster : c.switchSame) +
+              '<span class="res-btn-sub">' + c.searchingHonest + "</span></button>"
+            : "") +
+          '<button type="button" class="res-btn res-btn-big" data-act="cancel-search">' + c.searchingCancel + "</button></section>";
       }
 
       /* ---------- 揭晓仪式 / 雾影 / 接一首 ---------- */
-      function badgeRowHtml(c, showDestiny) {
-        return '<div class="res-badge-row">' +
-          '<span class="res-kind-badge is-mode">' + (match.mode === "same" ? c.sameMode : c.randomMode) + "</span>" +
-          '<span class="res-kind-badge">' + esc(badgeOf(c, match)) + "</span>" +
-          (match.neighbor ? '<span class="res-kind-badge is-neighbor">' + c.neighbor + "</span>" : "") +
-          (match.destiny && showDestiny ? '<span class="res-kind-badge is-destiny">' + c.destiny + "</span>" : "") +
-          "</div>";
-      }
       function guessOptions() {
         var truth = match.favorites[0];
         var seed = match.code.split("").reduce(function (s, ch) { return s + ch.charCodeAt(0) * 3; }, 0);
@@ -14852,7 +15093,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function fogHtml(c) {
         var tierColor = RAR[match.tier].color;
-        var html = '<section class="res-mt2">' + badgeRowHtml(c, false) +
+        var html = '<section class="res-mt2">' +
           '<div class="res-fog"><h2 class="res-h2">' + c.fogTitle + '</h2><p class="res-lede">' + c.fogBody + "</p>" +
           '<div class="res-fog-card" style="border-color:' + tierColor + '66">' +
           fanHtml(match.favorites, true) + styleBarsHtml(match.favorites, false) +
@@ -14879,30 +15120,36 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       }
       function revealHtml(c) {
         var tierColor = RAR[match.tier].color;
-        var headline = match.commonFavorites && match.commonFavorites.length
-          ? c.commonFav + " " + match.commonFavorites.join(" · ") : c.noCommonFav;
-        var html = '<section class="res-mt2">' + badgeRowHtml(c, true) +
-          '<div class="res-reveal">' +
+        var common = match.commonFavorites || [];
+        var panel;
+        if (common.length) {
+          panel = '<p class="res-common-kicker"><span aria-hidden="true">✦</span> ' + c.youBothLike + "</p>" +
+            '<p class="lat res-common-names">' + common.map(esc).join(" · ") + "</p>";
+        } else if (match.stylePct >= 40) {
+          panel = '<p class="res-common-kicker"><span aria-hidden="true">✦</span> ' + c.styleClose + "</p>" +
+            '<p class="res-common-names res-common-names-zh">' +
+            esc(c.styleNear(poolName(match.topPool), match.stylePct)) + "</p>";
+        } else {
+          panel = '<p class="res-common-kicker"><span aria-hidden="true">✦</span> ' + c.noCommonFav + "</p>" +
+            '<p class="res-common-names res-common-names-zh">' + esc(c.chatAbout(match.favorites[0] || "")) + "</p>";
+        }
+        if (match.creator || match.kind !== "live") {
+          panel += '<p class="res-common-badge">' + esc(badgeOf(c, match)) + "</p>";
+        }
+        return '<section class="res-match"><div class="res-reveal">' +
           '<span class="res-reveal-flash" aria-hidden="true" style="--flash-color:' + tierColor +
           ";--flash-ms:" + TIER_FX[match.tier].flashMs + 'ms"></span>' +
-          '<p class="res-reveal-kicker" role="status">' + c.revealKicker + " · " +
-          '<span style="color:' + tierColor + '">' + tierName(match.tier) + c.tierSuffix + " · " + c.scoreLine(match.score) + "</span></p>" +
-          cardFaceHtml(c, match.code, match.favorites, match.tier, badgeOf(c, match), headline, c.scoreLine(match.score)) +
-          styleTagsHtml(c, c.theirStyles, match.styles, taste ? taste.styles : []) +
-          '<ul class="res-reasons">' + reasonsOf(c, match).map(function (r, i) {
-            return '<li style="--reason-delay:' + (420 + i * 160) + 'ms">' + esc(r) + "</li>";
-          }).join("") + "</ul>" +
-          '<div class="res-sticky-cta"><button type="button" class="res-btn-main res-btn-hero" data-act="to-chat" aria-label="' +
-          esc(c.startChat + " — " + (chatLog.length ? c.unread(chatLog.length) : c.startChatSub)) + '">' + c.startChat +
-          '<span class="res-btn-sub">' + (chatLog.length ? c.unread(chatLog.length) : c.startChatSub) + "</span></button></div>" +
-          '<div class="res-reveal-actions">';
-        if (match.kind !== "live") {
-          html += '<button type="button" class="res-btn" data-act="connect">' + c.connectFirst + "</button>" +
-            '<button type="button" class="res-btn" data-act="fog">' + c.fogOptional + "</button>";
-        }
-        html += '<button type="button" class="res-btn" data-act="next-pack">' + c.nextPack + "</button></div>" +
-          safetyHtml(c) + "</div></section>";
-        return html;
+          '<p class="res-match-pill" role="status"><span aria-hidden="true">✦</span> ' + c.revealKicker +
+          '<span class="res-match-tier" style="color:' + tierColor + '">' +
+          tierName(match.tier) + c.tierSuffix + " · " + c.scoreLine(match.score) + "</span></p>" +
+          '<p class="res-fan-label">' + c.peerFavLabel + "</p>" +
+          fanHtml(match.favorites, false, false, common) +
+          '<div class="res-common-panel">' + panel + "</div>" +
+          '<button type="button" class="res-btn-main res-btn-hero res-match-cta" data-act="to-chat" aria-label="' +
+          esc(c.startChat + " — " + (chatLog.length ? c.unread(chatLog.length) : c.startChatSub)) + '">' +
+          c.startChat + ' <span aria-hidden="true">›</span></button>' +
+          '<button type="button" class="res-btn res-btn-big res-match-swap" data-act="next-pack">' + c.nextPack + "</button>" +
+          '<p class="res-match-note">' + c.noPressure + "</p></div></section>";
       }
       function connectHtml(c) {
         var html = '<section class="res-mt4"><div class="res-badge-row"><span class="res-kind-badge">' +
@@ -14950,28 +15197,28 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
       function chatHtml(c) {
         var typing = match.kind === "live" && Date.now() < typingUntil;
         var previewTyping = match.kind === "dkai" && Date.now() < typingUntil;
-        var html = '<section class="res-chat res-mt4">' + badgeRowHtml(c, false) +
-          '<h2 class="res-h2">' + (lang() === "zh"
-            ? '和 <span class="lat">' + esc(match.code) + "</span> 聊天"
-            : 'Chat with <span class="lat">' + esc(match.code) + "</span>") + "</h2>" +
-          peerStatusHtml(c) + safetyHtml(c) +
-          '<div class="res-peer-favs" aria-label="' + esc(c.peerFavLabel) + '">' +
-          '<span class="res-peer-favs-label">' + c.peerFavLabel + '</span><div class="res-peer-favs-row">' +
-          match.favorites.map(function (n, i) {
-            var card = cardOf(n);
-            return '<span class="res-peer-fav' + (i === 0 ? " is-headliner" : "") + '" style="--peer-delay:' + (i * 80) + 'ms">' +
-              (card ? '<img src="' + imgOf(card) + '" alt="' + esc(n) + '" draggable="false">' : "") +
-              '<span class="lat res-peer-fav-name">' + esc(n) + "</span></span>";
-          }).join("") + "</div></div>" +
-          styleTagsHtml(c, c.theirStyles, match.styles, taste ? taste.styles : []) +
-          '<p class="res-lede">' + c.chatWindow + '</p><p class="res-chat-rule">' + c.chatRule + "</p>" +
+        var headCard = cardOf(match.favorites[0]);
+        var common = match.commonFavorites || [];
+        var html = '<section class="res-chat">' +
+          '<div class="res-chat-head">' +
+          '<button type="button" data-act="back" aria-label="' + esc(c.back) + '" class="res-back">' +
+          '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 2 4 8l6 6" stroke="#c8ccd4" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+          (headCard ? '<img class="res-chat-avatar" src="' + imgOf(headCard) + '" alt="" draggable="false">' : "") +
+          '<div class="res-chat-head-copy"><p class="lat res-chat-code">' + esc(match.code) + "</p>" +
+          peerStatusHtml(c) +
+          '<p class="res-chat-common">♪ ' +
+          (common.length
+            ? c.commonFav + " · " + common.map(esc).join(" · ")
+            : c.headliner + " · " + esc(match.favorites[0] || "")) + "</p></div>" +
+          '<button type="button" data-act="menu-open" aria-label="' + esc(c.moreMenu) + '" class="res-menu-btn">···</button></div>' +
           '<div class="res-chat-list" aria-live="polite" data-role="log">';
         if (connect && connect.mine) {
           html += '<div class="res-chat-sys">' + c.connectTitle + "：" + esc(connect.start) + " → " +
             esc(connect.mine) + " / " + esc(connect.theirs) + "</div>";
         }
         if (!chatLog.length && !(connect && connect.mine)) {
-          html += '<p class="res-chat-empty">' + esc(c.chatEmpty(match.favorites[0] || "")) + "</p>";
+          html += '<div class="res-chat-empty"><p>' + esc(c.chatEmpty(match.favorites[0] || "")) + "</p>" +
+            '<button type="button" class="res-btn" data-act="open-picker" aria-expanded="' + showPicker + '">♪ ' + c.sendSong + "</button></div>";
         }
         var shownLog = chatLog.length > 300 ? chatLog.slice(chatLog.length - 300) : chatLog;
         if (shownLog.length < chatLog.length) {
@@ -14997,9 +15244,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (showPicker) {
           html += '<div class="res-song-picker" role="group" aria-label="' + esc(c.sendSong) + '">' +
             [{ label: c.songMine, names: taste ? taste.favorites : [] },
-             { label: c.songTheirs, names: match.favorites.filter(function (n) {
-                 return !taste || taste.favorites.indexOf(n) < 0;
-               }) }].filter(function (group) { return group.names.length; }).map(function (group) {
+             { label: c.songTheirs, names: match.favorites }
+            ].filter(function (group) { return group.names.length; }).map(function (group) {
               return '<div class="res-song-group"><p class="res-song-group-label">' + group.label + "</p>" +
                 '<div class="res-song-cards">' + group.names.map(function (n, i) {
                   var card = cardOf(n);
@@ -15015,17 +15261,13 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           html += '<button type="button" class="res-new-pill" data-act="jump-new">' + c.newMessages(unreadNew) + "</button>";
         }
         html += '<div class="res-chat-input is-sticky">' +
-          '<button type="button" class="res-btn res-song-toggle' + (showPicker ? " is-open" : "") +
-          '" data-act="toggle-picker" aria-pressed="' + showPicker + '" aria-label="' + esc(c.sendSong) + '">♪</button>' +
+          '<button type="button" class="res-song-toggle' + (showPicker ? " is-open" : "") +
+          '" data-act="toggle-picker" aria-pressed="' + showPicker + '" aria-label="' + esc(c.sendSong) + '">+</button>' +
           '<input data-role="chat-input" aria-label="' + esc(c.chatTitle) + '" placeholder="' + esc(c.chatPlaceholder) +
           '" maxlength="500" autocomplete="off">' +
-          '<button type="button" class="res-btn-main res-send-btn" data-act="send" data-role="send-btn" disabled>' + c.send + "</button></div>" +
-          '<button type="button" class="res-btn-main res-btn-big res-wfull res-mt4" data-act="end-again">' + c.endAndAgain +
-          '<span class="res-btn-sub">' + (mode === "same" ? c.sameMode : c.randomMode) + " · " + c.unlimitedNote + "</span></button>" +
-          '<button type="button" class="res-btn res-btn-big res-wfull" data-act="end-chat" aria-label="' +
-          esc(c.settleBtn + " — " + c.settleSub) + '">' + c.settleBtn +
-          '<span class="res-btn-sub">' + c.settleSub + "</span></button>" +
-          safetyHtml(c) + "</section>";
+          '<button type="button" class="res-btn-main res-send-btn" data-act="send" data-role="send-btn" disabled aria-label="' + esc(c.send) + '">➤</button></div>' +
+          '<button type="button" class="res-btn res-btn-big res-chat-end" data-act="end-again">' +
+          '<span aria-hidden="true">↻</span> ' + c.endAndAgain + "</button></section>";
         return html;
       }
 
@@ -15126,7 +15368,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var start = seed % faces.length;
         var ordered = faces.slice(start).concat(faces.slice(0, start));
         var imgs = ordered.concat(ordered).map(function (card) {
-          return '<img src="assets/cards-sm/' + card.slug + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
+          return window.__udgSpriteImg
+            ? window.__udgSpriteImg(card.slug, "", "")
+            : '<img src="assets/cards-md/' + card.slug + '.jpg" alt="" loading="lazy" fetchpriority="low" decoding="async" draggable="false">';
         }).join("");
         return '<span class="res-entry-strip" aria-hidden="true"><span class="res-entry-strip-track">' + imgs + "</span></span>";
       }
@@ -15135,9 +15379,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var title = variant === "summary" ? c.entrySummaryTitle : c.entryTitle;
         var ready = tasteReady();
         var sub = ready ? c.entrySubReady : c.entrySubNew;
-        var p = conn.presence;
-        var online = p ? p.online : null;
-        var matching = p ? p.queueSame + p.queueRandom : null;
+        var pres = conn.presence;
+        var online = pres ? pres.online : null;
+        var parts = c.onlineNow(0).split("0");
         return '<span class="res-entry-flow" aria-hidden="true"></span>' +
           '<span class="res-entry-main"><span class="res-entry-icon" aria-hidden="true">' +
           '<svg width="22" height="22" viewBox="0 0 24 24" fill="none">' +
@@ -15145,14 +15389,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           '<path d="M17.5 9h.01M20 9.2v4.3A2.5 2.5 0 0 1 17.5 16H15l-2.6 2.1c-.34.27-.84.02-.84-.42v-1.5" stroke="rgba(232,213,168,.75)" stroke-width="1.7" stroke-linecap="round"/>' +
           '<circle cx="7.6" cy="8" r="1.05" fill="#141005"/><circle cx="10.6" cy="8" r="1.05" fill="#141005"/></svg></span>' +
           '<span class="res-entry-copy"><span class="res-entry-title-row">' +
-          '<span class="res-entry-title">' + title + '</span><span class="res-entry-pack">' + c.entryBadge + "</span></span>" +
+          '<span class="res-entry-title">' + title + "</span></span>" +
           '<span class="res-entry-sub">' + sub + "</span></span>" +
           '<span class="res-entry-arrow" aria-hidden="true">→</span></span>' +
           '<span class="res-entry-livebar"><span class="res-entry-live-line">' +
           liveDot(conn.status !== "online") +
-          "<span>" + c.liveOnline + " " + numHtml("entry-online", online) + " · " + c.liveMatching + " " +
-          numHtml("entry-matching", matching) + "</span></span>" +
-          entryStripHtml() + connBadge(c) + "</span>";
+          "<span>" + (online == null ? connLabel(c)
+            : esc(parts[0]) + numHtml("entry-online", online) + esc(parts[1] || "")) + "</span></span>" +
+          entryStripHtml() + "</span>";
       }
       function makeEntry(variant) {
         var btn = document.createElement("button");
@@ -15169,9 +15413,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           var title = variant === "summary" ? c.entrySummaryTitle : c.entryTitle;
           var sub = tasteReady() ? c.entrySubReady : c.entrySubNew;
           var p = conn.presence;
-          var aria = title + " — " + sub + " · " + c.liveOnline + " " +
-            (p ? p.online : "—") + " · " + c.liveMatching + " " +
-            (p ? p.queueSame + p.queueRandom : "—") + " · " + connLabel(c);
+          var aria = title + " — " + sub + " · " +
+            (p ? c.onlineNow(p.online) : connLabel(c));
           if (btn.getAttribute("aria-label") !== aria) btn.setAttribute("aria-label", aria);
           /* 结构不变时只原地更新人数与状态徽章：流动封面带不重建、
              动画不重启、36 张小图不重新解码，人数跳动不再卡一下。 */
@@ -15179,25 +15422,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           var line = btn.querySelector(".res-entry-live-line");
           if (btn.dataset.resStruct === struct && line) {
             var online = p ? p.online : null;
-            var matching = p ? p.queueSame + p.queueRandom : null;
-            var liveSig = [online, matching, conn.status, lang()].join("|");
+            var liveSig = [online, conn.status, lang()].join("|");
             if (btn.dataset.resLive !== liveSig) {
               btn.dataset.resLive = liveSig;
+              var parts = c.onlineNow(0).split("0");
               line.innerHTML = liveDot(conn.status !== "online") +
-                "<span>" + c.liveOnline + " " + numHtml("entry-online", online) + " · " + c.liveMatching + " " +
-                numHtml("entry-matching", matching) + "</span>";
+                "<span>" + (online == null ? connLabel(c)
+                  : esc(parts[0]) + numHtml("entry-online", online) + esc(parts[1] || "")) + "</span>";
               animateNums(line);
-            }
-            var badge = btn.querySelector(".res-conn-badge");
-            if (badge) {
-              var badgeCls = "res-demo-badge res-conn-badge is-" + conn.status;
-              if (badge.className !== badgeCls) badge.className = badgeCls;
-              var badgeText = connLabel(c);
-              if (badge.textContent !== badgeText) badge.textContent = badgeText;
-              var diagTitle = connDiag.host + " · " + connDiag.transport +
-                (connDiag.failures ? " · retry " + connDiag.failures : "") +
-                (connDiag.lastError ? " · " + connDiag.lastError : "");
-              if (badge.title !== diagTitle) badge.title = diagTitle;
             }
             return;
           }
@@ -15208,7 +15440,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         });
         var albumBtn = document.querySelector("[data-res-album-entry]");
         if (albumBtn) {
-          var label = lang() === "zh" ? "同频 / 随机匹配 · 聊天 · 无限次" : "Same-frequency / random match & chat · Unlimited";
+          var label = lang() === "zh" ? "找个听歌同频的人聊聊" : "Find someone on your frequency";
           if (albumBtn.textContent !== label) albumBtn.textContent = label;
         }
       }
@@ -15281,6 +15513,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         for (i = oldNode.attributes.length - 1; i >= 0; i--) {
           attr = oldNode.attributes[i];
           if (attr.name === "data-fx-watched" || attr.name === "data-perf-watched" || attr.name === "data-err-watched") continue;
+          if (attr.name === "open" && oldNode.nodeName === "DETAILS") continue;
           if (focused && attr.name === "value") continue;
           if (!newNode.hasAttribute(attr.name)) oldNode.removeAttribute(attr.name);
         }
@@ -15364,7 +15597,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           : view === "chain" ? chainHtml(c)
           : view === "rules" ? rulesHtml(c)
           : homeHtml(c);
-        var html = topBarHtml(c) + body;
+        var html = (view === "chat" ? "" : topBarHtml(c)) + drawerHtml(c) + body;
         if (html === lastHtml) return;
         var fullRebuild = view !== lastView || !colEl.firstChild;
         var endEl1 = colEl.querySelector('[data-role="chat-end"]');
@@ -15426,7 +15659,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         wrapEl.classList.remove("is-open");
         document.body.classList.remove("udg-live-open");
         document.body.style.overflow = "";
-        view = "home"; match = null; connect = null; finalScore = null;
+        view = "home"; match = null; connect = null; finalScore = null; menuOpen = false; showReport = false;
         ensureEntries();
         render();
         if (lastFocusEl && lastFocusEl.focus && document.contains(lastFocusEl)) {
@@ -15443,6 +15676,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           if (view === "chat") saveSettle();
         }
         clearTimeout(replyTimer);
+        menuOpen = false; showReport = false;
         view = "home"; lastHtml = ""; render(); scrollWrapTop();
       }
       function syncSendBtn() {
@@ -15678,16 +15912,23 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var act = btn.dataset.act, c = C();
         if (act === "back") goBack();
         else if (act === "close") closeWrap();
-        else if (act === "home") { view = "home"; lastHtml = ""; render(); scrollWrapTop(); }
-        else if (act === "setup") { openSetup(); view = "setup"; lastHtml = ""; render(); scrollWrapTop(); }
-        else if (act === "card") { view = "card"; lastHtml = ""; render(); scrollWrapTop(); }
-        else if (act === "book") { view = "book"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "menu-open") { menuOpen = true; lastHtml = ""; render(); }
+        else if (act === "menu-close") { menuOpen = false; showReport = false; lastHtml = ""; render(); }
+        else if (act === "home") { menuOpen = false; view = "home"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "setup") { menuOpen = false; showReport = false; openSetup(); view = "setup"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "card") { menuOpen = false; view = "card"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "book") { menuOpen = false; view = "book"; lastHtml = ""; render(); scrollWrapTop(); }
         else if (act === "chain") {
+          menuOpen = false;
           if (btn.dataset.code) chainCode = btn.dataset.code;
           view = "chain"; lastHtml = ""; render(); scrollWrapTop();
         }
-        else if (act === "rules") { view = "rules"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "rules") { menuOpen = false; view = "rules"; lastHtml = ""; render(); scrollWrapTop(); }
         else if (act === "match") startMatch(btn.dataset.mode || "same");
+        else if (act === "switch-mode") {
+          send({ type: "leave_queue" });
+          startMatch(btn.dataset.mode || "random");
+        }
         else if (act === "cancel-search") cancelSearch();
         else if (act === "dkai") {
           if (!tasteReady()) { openSetup(); view = "setup"; lastHtml = ""; render(); return; }
@@ -15719,7 +15960,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           });
         }
         else if (act === "to-chat") { buzz(36); beginChat(); }
-        else if (act === "fog") { guessPick = null; view = "fog"; lastHtml = ""; render(); scrollWrapTop(); }
+        else if (act === "fog") { menuOpen = false; guessPick = null; view = "fog"; lastHtml = ""; render(); scrollWrapTop(); }
         else if (act === "guess") {
           guessPick = btn.dataset.name;
           buzz(match.favorites.indexOf(guessPick) >= 0 ? 36 : 24);
@@ -15729,7 +15970,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           view = "reveal"; lastHtml = ""; render(); scrollWrapTop();
           if (match) buzz(TIER_FX[match.tier].buzz);
         }
-        else if (act === "connect") beginConnect();
+        else if (act === "connect") { menuOpen = false; beginConnect(); }
         else if (act === "connect-pick") pickConnect(btn.dataset.name);
         else if (act === "next-pack") {
           if (match && match.kind === "live") endAndAgain();
@@ -15742,7 +15983,12 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           startMatch(match ? match.mode : mode);
         }
         else if (act === "end-again") endAndAgain();
-        else if (act === "end-chat") settleChat();
+        else if (act === "end-chat") { menuOpen = false; showReport = false; settleChat(); }
+        else if (act === "open-picker") {
+          showPicker = true; render();
+          var openInputEl = colEl.querySelector('[data-role="chat-input"]');
+          if (openInputEl) openInputEl.scrollIntoView({ block: "end" });
+        }
         else if (act === "toggle-picker") {
           showPicker = !showPicker; render();
           if (showPicker) {
@@ -15759,9 +16005,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           } else {
             toast(c.reported);
           }
-          showReport = false; lastHtml = ""; render();
+          showReport = false; menuOpen = false; lastHtml = ""; render();
         }
         else if (act === "block") {
+          menuOpen = false; showReport = false;
           if (match && match.kind === "live") {
             send({ type: "block" });
             toast(c.blocked);
@@ -15802,11 +16049,19 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         else if (act === "lang") { draft.language = btn.dataset.lang; lastHtml = ""; render(); }
         else if (act === "save-taste") {
           taste = JSON.parse(JSON.stringify(draft));
+          /* 风格不单独选：按 5 位本命自动算，全是「其他」时兜底 clash */
+          var derived = [];
+          taste.favorites.forEach(function (n) {
+            var card = cardOf(n);
+            if (card && card.pool !== "other" && derived.indexOf(card.pool) < 0) derived.push(card.pool);
+          });
+          taste.styles = derived.length ? derived : ["clash"];
           ensureMyCode();
           store(TASTE_KEY, taste);
           var p = profileCmd(); if (p) send(p);
           buzz(36);
-          view = "card"; lastHtml = ""; render(); scrollWrapTop();
+          menuOpen = false;
+          view = "home"; lastHtml = ""; render(); scrollWrapTop();
         }
         else if (act === "copy-code") {
           var invite = encodeInvite(taste.favorites, taste.language || "both");
