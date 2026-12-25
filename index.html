@@ -13295,13 +13295,43 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
          双模式 + 无限次徽章 + 在线/匹配中 + 流动封面带 + 真人实时），
          汇总页同款横条、收藏册同款按钮；匹配专区 / 口味设定 / 双模式 /
          寻找雷达 / 揭晓仪式 / 聊天页与个人版 res-* 同结构同文案同动态。
-         后端同一真人池双通道：WebSocket 首选，2.5 秒没握手切 HTTP
-         中转轮询。唯一差异：公开版抽卡正常限量、访客独立存档
+         后端同一真人池双入口（pages.dev 优先、workers.dev 兜底，
+         失败自动轮换）双通道：WebSocket 首选，1.6 秒没握手切
+         HTTP 中转简单请求轮询（避 CORS 预检）。唯一差异：公开版抽卡正常限量、访客独立存档
          （口味/同频册存本机），个人版无限畅玩不带过来；匹配聊天
          本身双模式无限次、不扣抽卡次数，与个人版一致。
          ============================================================ */
-      var WS_URL = "wss://udg-gacha-resonance.udg-gacha.workers.dev/ws";
-      var RELAY_URL = "https://udg-gacha-resonance.udg-gacha.workers.dev/relay";
+      /* 双入口同一真人池：pages.dev 优先，workers.dev 兜底。
+         某些网络对 workers.dev 的页面内请求（预检 / 长连接）不友好，
+         直连地址却能打开，于是整页误报已断开；现在任一入口失败
+         自动轮换到另一个入口重试，成功后记住能通的那个。 */
+      var BACKENDS = ["udg-gacha-live.pages.dev", "udg-gacha-resonance.udg-gacha.workers.dev"];
+      var backendIdx = 0;
+      try {
+        var savedBackend = sessionStorage.getItem("udg-live-backend");
+        var savedIdx = BACKENDS.indexOf(savedBackend);
+        if (savedIdx >= 0) backendIdx = savedIdx;
+      } catch (e) {}
+      function backendHost() { return BACKENDS[backendIdx % BACKENDS.length]; }
+      function wsUrl() { return "wss://" + backendHost() + "/ws"; }
+      function relayUrl() { return "https://" + backendHost() + "/relay"; }
+      function rotateBackend() {
+        backendIdx = (backendIdx + 1) % BACKENDS.length;
+        try { sessionStorage.setItem("udg-live-backend", backendHost()); } catch (e) {}
+      }
+      /* 连接诊断：不占版面，控制台 / 徽章悬停可见，
+         再报断连时一眼看出卡在哪个入口、哪条通道。 */
+      var connDiag = { host: backendHost(), transport: "ws", status: "connecting",
+                       failures: 0, lastOkAt: 0, lastError: "", online: null };
+      try { window.__UDG_CONN_DIAG__ = connDiag; } catch (e) {}
+      function diagSync(transport, err) {
+        connDiag.host = backendHost();
+        if (transport) connDiag.transport = transport;
+        connDiag.status = conn.status;
+        connDiag.failures = relayFailures;
+        if (err !== undefined) connDiag.lastError = err;
+        connDiag.online = conn.presence ? conn.presence.online : null;
+      }
       var TASTE_KEY = "udg-live-taste-v1", BOOK_KEY = "udg-live-book-v1";
 
       var ZH = {
@@ -13791,7 +13821,8 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
 
       var conn = { status: "connecting", presence: null, code: null };
       var ws = null, wsWelcomed = false, welcomeTimer = null, pingTimer = null;
-      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, relayUseGet = false, everOnline = false;
+      var relayMode = false, relaySession = null, relayQueue = [], relayPolling = false, relayTimer = null, relayFailures = 0, relayActive = false, everOnline = false;
+      var connStartedAt = 0, lastOkAt = 0;
       var started = false;
 
       /* 存档自愈：旧版本/改名艺人/重复本命/坏风格先洗干净再用，
@@ -13829,7 +13860,7 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         return { type: "profile", favorites: taste.favorites, styles: taste.styles, language: taste.language || "both", ageConfirmed: taste.ageConfirmed === true, creator: false, clientId: clientId };
       }
       function ensureConnected() {
-        if (started) return; started = true;
+        if (started) return; started = true; connStartedAt = Date.now();
         window.addEventListener("online", function () {
           if (relayMode) scheduleRelay(0);
           else if (!ws) connectWs();
@@ -13848,12 +13879,14 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         if (ws || relayMode) return;
         wsWelcomed = false;
         var sock;
-        try { sock = new WebSocket(WS_URL); } catch (e) { switchToRelay(); return; }
+        try { sock = new WebSocket(wsUrl()); } catch (e) { switchToRelay(); return; }
         ws = sock;
         clearTimeout(welcomeTimer);
+        /* 长连接 1.6 秒没握手就快速切中转，不让挂起的 WS
+           把在线人数和排队一起拖住；中转接上同样是真人实时。 */
         welcomeTimer = setTimeout(function () {
-          if (!wsWelcomed) { try { sock.close(); } catch (e) {} if (ws === sock) ws = null; switchToRelay(); }
-        }, 2500);
+          if (!wsWelcomed) { try { sock.close(); } catch (e) {} if (ws === sock) ws = null; diagSync("ws", "ws-welcome-timeout"); switchToRelay(); }
+        }, 1600);
         sock.onopen = function () {
           lastEventAt = Date.now();
           clearInterval(pingTimer);
@@ -13913,21 +13946,27 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         var sensitive = commands.some(function (c) {
           return ["message", "song_card", "report", "block", "profile"].indexOf(c.type) >= 0;
         });
+        /* 通道阶梯：先简单请求 POST（两入口轮换），连错两次再用
+           GET 中转兜底；敏感命令永远只走 POST 正文，不进 URL。 */
+        var useGet = relayFailures >= 2 && !sensitive;
         var wire = commands.map(function (c) {
           var o = {};
           Object.keys(c).forEach(function (k) { if (k.charAt(0) !== "_") o[k] = c[k]; });
           return o;
         });
-        if (relayUseGet && !sensitive) {
+        if (useGet) {
           /* POST 被预检挡住时换 GET 中转（后端同协议）保人数与排队；
              聊天/歌卡/举报类命令永远只走 POST 正文，不进 URL。 */
           var payload = btoa(unescape(encodeURIComponent(JSON.stringify(wire))))
             .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-          req = fetch(RELAY_URL + "?session=" + encodeURIComponent(relaySession) + "&cmd=" + payload,
+          req = fetch(relayUrl() + "?session=" + encodeURIComponent(relaySession) + "&cmd=" + payload,
             { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
         } else {
-          req = fetch(RELAY_URL, {
-            method: "POST", headers: { "Content-Type": "application/json" },
+          /* 简单请求：text/plain 不触发 CORS 预检。旧版 application/json
+             每轮先发 OPTIONS，预检被网络/代理挡住时整条中转误报断连，
+             而直接打开后端地址却一切正常。后端按 JSON 正文解析，不看类型。 */
+          req = fetch(relayUrl(), {
+            method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
             body: JSON.stringify({ sessionId: relaySession, commands: wire, ackSeq: relayAckSeq }),
             cache: "no-store", keepalive: true,
             signal: ctrl ? ctrl.signal : undefined
@@ -13936,9 +13975,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         req.then(function (r) { return r.json(); }).then(function (data) {
           if (abortTimer) clearTimeout(abortTimer);
           if (!data || data.ok !== true) throw new Error("relay");
-          relayFailures = 0;
+          relayFailures = 0; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
+          try { sessionStorage.setItem("udg-live-backend", backendHost()); } catch (e) {}
           var wasOffline = conn.status !== "online";
           conn.status = "online"; everOnline = true;
+          diagSync(useGet ? "relay-get" : "relay-post", "");
           conn.presence = presenceOf(data) || conn.presence;
           if (typeof data.code === "string") conn.code = data.code;
           if (typeof data.lastSeq === "number" && data.lastSeq < relaySeenSeq) {
@@ -13971,13 +14012,18 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
           scheduleRelay(relayQueue.length ? 60
             : document.hidden ? ((liveChat || view === "searching") ? 4000 : 15000)
             : relayActive ? 1000 : 2500);
-        }).catch(function () {
+        }).catch(function (err) {
           if (abortTimer) clearTimeout(abortTimer);
           relayPolling = false; relayFailures += 1;
-          relayUseGet = !relayUseGet;
-          /* 保留最后真实人数：短暂失败只显示连接中，
-             连错 3 次才显示已断开；聊天不因一次抖动被判结束。 */
-          conn.status = relayFailures >= 3 ? "offline" : "connecting";
+          /* 本入口失败立刻轮换另一入口重试，不在坏入口上死等退避。 */
+          rotateBackend();
+          /* 断连判定放宽：保留最后真实人数；连错 4 次且距上次成功
+             超过 12 秒（从未连上则超过 15 秒）才显示已断开，
+             首屏图片抢带宽造成的几次超时不再误报。 */
+          var sinceOk = everOnline ? Date.now() - lastOkAt : Date.now() - (connStartedAt || Date.now());
+          conn.status = (relayFailures >= 4 && sinceOk > (everOnline ? 12000 : 15000)) ? "offline" : "connecting";
+          diagSync(useGet ? "relay-get" : "relay-post",
+                   (err && err.name === "AbortError") ? "timeout" : "fetch-failed");
           /* 聊天/歌卡带 clientMsgId 幂等：没收到 message_ack 前保持发送中，
              超时以同一 clientMsgId 自动重发，服务端去重不会重复送达。 */
           var keep = commands.filter(function (c) {
@@ -13985,9 +14031,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               !relayQueue.some(function (q) { return q.type === c.type; });
           });
           relayQueue = keep.concat(relayQueue);
-          if (relayFailures === 3 && everOnline) onDisconnected();
+          if (relayFailures === 4 && everOnline && Date.now() - lastOkAt > 12000) onDisconnected();
           render();
-          scheduleRelay(Math.min(8000, 1200 * relayFailures));
+          /* 前两轮轮换入口快速重试，之后才退避，恢复不再等十几秒。 */
+          scheduleRelay(relayFailures <= 2 ? 350 : Math.min(8000, 1200 * (relayFailures - 1)));
         });
       }
       function presenceOf(m) {
@@ -14098,7 +14145,9 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         lastEventAt = Date.now();
         if (ev.type === "welcome") {
           wsWelcomed = true; clearTimeout(welcomeTimer);
-          conn.status = "online"; everOnline = true; conn.code = ev.code || conn.code;
+          conn.status = "online"; everOnline = true; lastOkAt = Date.now(); connDiag.lastOkAt = lastOkAt;
+          diagSync(relayMode ? connDiag.transport : "ws", "");
+          conn.code = ev.code || conn.code;
           conn.presence = presenceOf(ev) || conn.presence;
           if (!relayMode) {
             var p = profileCmd(); if (p) send(p);
@@ -14383,7 +14432,11 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
         return conn.status === "online" ? c.connOnline : conn.status === "connecting" ? c.connConnecting : c.connOffline;
       }
       function connBadge(c) {
-        return '<span class="res-demo-badge res-conn-badge is-' + conn.status + '" role="status">' + connLabel(c) + "</span>";
+        var diagTitle = connDiag.host + " · " + connDiag.transport +
+          (connDiag.failures ? " · retry " + connDiag.failures : "") +
+          (connDiag.lastError ? " · " + connDiag.lastError : "");
+        return '<span class="res-demo-badge res-conn-badge is-' + conn.status + '" role="status" title="' +
+          esc(diagTitle) + '">' + connLabel(c) + "</span>";
       }
       function liveDot(gold, dim) {
         return '<span class="res-live-dot' + (dim ? " is-dim" : gold ? " is-gold" : "") + '" aria-hidden="true"></span>';
@@ -15141,6 +15194,10 @@ window.__UDG_STATE__={get:Ze,save:Je};var en=(t)=>JSON.parse(JSON.stringify(t));
               if (badge.className !== badgeCls) badge.className = badgeCls;
               var badgeText = connLabel(c);
               if (badge.textContent !== badgeText) badge.textContent = badgeText;
+              var diagTitle = connDiag.host + " · " + connDiag.transport +
+                (connDiag.failures ? " · retry " + connDiag.failures : "") +
+                (connDiag.lastError ? " · " + connDiag.lastError : "");
+              if (badge.title !== diagTitle) badge.title = diagTitle;
             }
             return;
           }
