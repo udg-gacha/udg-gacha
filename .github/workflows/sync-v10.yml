@@ -1,0 +1,39 @@
+name: sync-v10
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sync-v10.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download, verify and replace
+        run: |
+          set -euo pipefail
+          curl -fL -o /tmp/pkg.zip https://github.com/udg-gacha/udg-gacha/releases/download/sync-v10-tmp/udg-gacha-disconnect-v10.zip
+          mkdir -p /tmp/pkg
+          unzip -q /tmp/pkg.zip -d /tmp/pkg
+          find /tmp/pkg -maxdepth 3 | head -n 80
+          INDEX=$(find /tmp/pkg -name index.html -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          test -n "$INDEX"
+          ROOT=$(dirname "$INDEX")
+          test -d "$ROOT/assets"
+          COUNT=$((1 + $(find "$ROOT/assets" -type f | wc -l)))
+          echo "root=$ROOT count=$COUNT"
+          test "$COUNT" -eq 372
+          rm -rf assets index.html
+          cp "$ROOT/index.html" index.html
+          cp -a "$ROOT/assets" assets
+          TOTAL=$((1 + $(find assets -type f | wc -l)))
+          echo "total=$TOTAL"
+          test "$TOTAL" -eq 372
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A index.html assets
+          git status --short | head -n 80
+          git commit -m 'Sync disconnect fix v10 (372 files)' || echo 'no changes'
+          git push
