@@ -12,15 +12,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Complete Ft map and commit
         run: |
           set -euo pipefail
+          git diff --name-only --diff-filter=A f58daba^ f58daba -- assets/cards/ > /tmp/added.txt
+          cat /tmp/added.txt
           python3 - <<'PY'
           import os
           text = open('index.html', encoding='utf-8').read()
-          slugs = sorted(f[:-4] for f in os.listdir('assets/cards') if f.endswith('.jpg'))
-          print('card files:', len(slugs))
-          missing = [s for s in slugs if ('"' + s + '":"assets/cards/') not in text]
+          added = [os.path.basename(p.strip())[:-4] for p in open('/tmp/added.txt') if p.strip().endswith('.jpg')]
+          print('added card files:', len(added), added)
+          missing = [s for s in added if ('"' + s + '":"assets/cards/') not in text]
           print('missing Ft entries:', len(missing), missing)
           assert len(missing) == 49, len(missing)
           start = text.index('Ft={')
