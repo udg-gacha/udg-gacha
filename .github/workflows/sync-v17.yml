@@ -1,0 +1,45 @@
+name: Temporary sync v17 domestic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download, validate and sync package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pkg
+          gh release download temp-v17 --pattern 'udg-gacha-domestic-v17.zip' --dir /tmp/pkg
+          mkdir -p /tmp/pkg/unzipped
+          unzip -q /tmp/pkg/udg-gacha-domestic-v17.zip -d /tmp/pkg/unzipped
+          root=/tmp/pkg/unzipped
+          if [ ! -f "$root/index.html" ]; then
+            root=$(find /tmp/pkg/unzipped -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          fi
+          echo "package root: $root"
+          count=$(find "$root" -type f | wc -l)
+          echo "file count: $count"
+          test "$count" -eq 474
+          test -f "$root/index.html"
+          test -d "$root/assets"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r --quiet --ignore-unmatch index.html assets
+          cp -a "$root/index.html" .
+          cp -a "$root/assets" .
+          synced=$(find index.html assets -type f | wc -l)
+          echo "synced file count: $synced"
+          test "$synced" -eq 474
+          git add -A index.html assets
+          git status --short
+          git commit -m "Sync v17 domestic package (474 files)"
+          git push
