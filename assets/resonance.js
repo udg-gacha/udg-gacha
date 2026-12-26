@@ -1322,6 +1322,7 @@
       }
       function finishFromPeer(note) {
         stopChatMedia();
+        clearChatSnapshot();
         liveChat = false;
         clearTimeout(previewTimer); previewTimer = null;
         typingUntil = 0;
@@ -1340,6 +1341,7 @@
       }
       function settleChat() {
         stopChatMedia();
+        clearChatSnapshot();
         clearTimeout(replyTimer);
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
         typingUntil = 0; endedNote = "";
@@ -1352,6 +1354,7 @@
       }
       function endAndAgain() {
         stopChatMedia();
+        clearChatSnapshot();
         saveSettle();
         var m = mode;
         if (liveChat) { send({ type: "end_chat" }); liveChat = false; }
@@ -2062,15 +2065,22 @@
         var card = cardOf(name);
         var title = song ? (song.title || "") : (card ? card.work : "");
         var url = song ? song.url : (card ? card.link : null);
-        /* 歌卡链接只认网易云 https：javascript:/data:/外站一律丢弃（防恶意链接注入）。 */
+        /* 歌卡链接只认网易云 https：javascript:/data:/外站一律丢弃（防恶意链接注入）。
+           点歌不再直接外跳（2026-12-26 闪退修复）：微信/内置浏览器/PWA 里
+           target=_blank 会被当同页跳转，整页被带去网易云、聊天当场没了。
+           现在整行点开站内播放层，在这里听，聊天连接不断。 */
         if (url && !/^https:\/\/(music\.163\.com|y\.music\.163\.com)\//.test(url)) url = null;
-        return '<div class="res-song' + (rich ? " is-rich" : "") + '">' +
+        var playable = !!(card && (url || card.ne));
+        var playLabel = (lang() === "zh" ? "在这里听 " : "Listen here ") + name + " " + title;
+        return '<div class="res-song' + (rich ? " is-rich" : "") + (playable ? " is-playable" : "") + '"' +
+          (playable ? ' data-act="song-open" data-name="' + esc(name) + '"' : "") + ">" +
           (card ? '<img src="' + imgOf(card) + '" alt="" draggable="false">' : "") +
           '<div class="res-song-main">' +
           (tag ? '<div class="res-song-tag">' + esc(tag) + "</div>" : "") +
           '<div class="lat res-song-name">' + esc(name) + "</div>" +
           '<div class="res-song-work">' + esc(title) + "</div></div>" +
-          (url ? '<a class="res-song-link" href="' + esc(url) + '" target="_blank" rel="noreferrer" aria-label="' + esc(name + " " + title) + '">♪</a>' : "") +
+          (playable ? '<button type="button" class="res-song-link" data-act="song-open" data-name="' +
+            esc(name) + '" aria-label="' + esc(playLabel) + '">♪</button>' : "") +
           "</div>";
       }
       function topBarHtml(c) {
@@ -2910,6 +2920,7 @@
            不为看不见的流动带每秒做 DOM 活。 */
         if (!wrapOpen) refreshEntries();
         if (!wrapOpen) return;
+        saveChatSnapshot(false);
         if (document.hidden) { renderDirty = true; return; }
         renderDirty = false;
         var c = C();
@@ -2986,6 +2997,7 @@
       }
       function closeWrap() {
         stopChatMedia();
+        clearChatSnapshot();
         pendingMatchMode = null; unreadNew = 0;
         if (view === "searching") cancelSearch();
         if (liveChat && (view === "chat" || view === "reveal" || view === "connect" || view === "fog")) {
@@ -3010,6 +3022,7 @@
         if (view === "searching") { cancelSearch(); return; }
         if (liveChat) {
           send({ type: "end_chat" }); liveChat = false;
+          clearChatSnapshot();
           if (view === "chat") saveSettle();
         }
         clearTimeout(replyTimer);
@@ -3091,6 +3104,136 @@
         buzz(24);
         if (match.kind === "dkai") exampleReply(name);
         lastHtml = ""; render();
+      }
+
+      /* ---------- 歌卡站内听 + 聊天快照（2026-12-26 闪退修复） ----------
+         点歌只开站内播放层（网易云官方外链播放器 iframe），页面不走、
+         连接不断、聊天不闪退。实在要去网易云 App 时先存聊天快照：
+         就算内置浏览器把整页带走，切回来 30 分钟内也直接回到这段聊天
+         （中转 session 同标签还在，对方消息照常续上；服务端已结束则
+         走正常结算，不假装还连着）。快照只存本标签 sessionStorage，
+         聊天一结束立刻清掉，不留聊天记录。 */
+      var CHAT_SNAP_KEY = "udg-live-chat-snap-v1", lastSnapAt = 0;
+      function clearChatSnapshot() {
+        try { sessionStorage.removeItem(CHAT_SNAP_KEY); } catch (e) {}
+      }
+      function saveChatSnapshot(force) {
+        if (!match || match.kind !== "live" || !liveChat) return;
+        if (["chat", "reveal", "connect", "fog"].indexOf(view) < 0) return;
+        var now = Date.now();
+        if (!force && now - lastSnapAt < 2000) return;
+        lastSnapAt = now;
+        var log = chatLog.slice(-100).map(function (m) {
+          var o = { from: m.from === "me" ? "me" : "them" };
+          if (m.text) o.text = String(m.text).slice(0, 500);
+          if (m.song && cardOf(m.song.artist)) {
+            var sc = cardOf(m.song.artist);
+            o.song = { artist: sc.name, title: sc.work || "", url: sc.link || null };
+          }
+          if (m.image && /^https:\/\//.test(m.image.src || "")) {
+            o.image = { src: m.image.src, width: m.image.width, height: m.image.height };
+            o.id = m.id; o.mediaId = m.mediaId;
+          }
+          if (m.voice && /^https:\/\//.test(m.voice.src || "")) {
+            o.voice = { src: m.voice.src, durationSec: m.voice.durationSec, peaks: m.voice.peaks };
+            o.id = m.id; o.mediaId = m.mediaId;
+          }
+          return o;
+        }).filter(function (m) { return m.text || m.song || m.image || m.voice; });
+        try {
+          sessionStorage.setItem(CHAT_SNAP_KEY, JSON.stringify({
+            at: now, view: view, mode: mode, match: match, chatLog: log,
+            chatStart: chatStart, connect: connect, finalScore: finalScore
+          }));
+        } catch (e) {}
+      }
+      function restoreChatSnapshot() {
+        var snap = null;
+        try { snap = JSON.parse(sessionStorage.getItem(CHAT_SNAP_KEY) || "null"); } catch (e) {}
+        if (!snap || !snap.match || snap.match.kind !== "live" || !tasteReady()) return false;
+        if (!snap.at || Date.now() - snap.at > 30 * 60 * 1000) { clearChatSnapshot(); return false; }
+        var names = Array.isArray(snap.match.favorites) ? snap.match.favorites : [];
+        if (!names.length || !names.every(function (n) { return cardOf(n); })) {
+          clearChatSnapshot(); return false;
+        }
+        match = snap.match;
+        mode = snap.mode === "random" ? "random" : "same";
+        chatLog = Array.isArray(snap.chatLog) ? snap.chatLog : [];
+        chatStart = snap.chatStart || Date.now();
+        connect = snap.connect && snap.connect.start ? snap.connect : null;
+        finalScore = typeof snap.finalScore === "number" ? snap.finalScore : null;
+        liveChat = true; settled = false; endedNote = ""; unreadNew = 0;
+        view = snap.view === "connect" && connect ? "connect"
+          : snap.view === "reveal" || snap.view === "fog" ? snap.view : "chat";
+        return true;
+      }
+      function openSongSheet(name) {
+        var card = cardOf(name);
+        if (!card) return;
+        var zh = lang() === "zh";
+        var ne = typeof card.ne === "string" ? card.ne.split("/") : [];
+        var kind = ne[0], nid = ne[1];
+        var playerType = kind === "song" ? 2 : kind === "album" ? 1 : null;
+        var mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+        var appHref = mobile && card.ne
+          ? "https://m.music.163.com/m/applink/?scheme=" + encodeURIComponent("orpheus://" + card.ne)
+          : card.link;
+        var sheet = document.createElement("div");
+        sheet.className = "res-poster-sheet res-song-sheet";
+        sheet.setAttribute("role", "dialog");
+        sheet.setAttribute("aria-modal", "true");
+        sheet.setAttribute("aria-label", (zh ? "在这里听 " : "Listen here ") + card.name);
+        sheet.innerHTML = '<div class="res-poster-sheet-card">' +
+          '<div class="res-poster-sheet-head"><h2 class="lat">' + esc(card.name) + "</h2>" +
+          '<button type="button" class="res-poster-sheet-x" data-song-sheet="close" aria-label="' +
+          (zh ? "关闭，回到聊天" : "Close, back to chat") + '">×</button></div>' +
+          '<p class="res-song-sheet-work">' + esc(card.work || "") + "</p>" +
+          '<p class="res-poster-sheet-hint">' + (zh
+            ? "就在这里听，聊天不会断。听完关掉这一层，接着聊。"
+            : "Listen right here — the chat stays connected. Close this when you're done.") + "</p>" +
+          (playerType !== null && /^\d+$/.test(nid || "")
+            ? '<iframe class="res-song-sheet-player" title="' + esc(card.name + " " + (card.work || "")) +
+              '" src="https://music.163.com/outchain/player?type=' + playerType + "&id=" + nid +
+              '&auto=1&height=66" allow="autoplay; encrypted-media" loading="eager"></iframe>'
+            : "") +
+          '<p class="res-poster-sheet-note">' + (zh
+            ? "播放器没出声（地区或版权限制）时，用下面按钮去网易云听；切回来聊天还在。"
+            : "If the player stays silent (region or rights), open it in NetEase below — the chat will still be here when you return.") + "</p>" +
+          '<div class="res-poster-sheet-actions res-song-sheet-actions">' +
+          (appHref ? '<a class="is-main" data-song-sheet="external" href="' + esc(appHref) +
+            '" target="_blank" rel="noopener noreferrer">' + (zh ? "去网易云听" : "Open in NetEase") + "</a>" : "") +
+          '<button type="button" data-song-sheet="copy">' + (zh ? "复制链接" : "Copy link") + "</button>" +
+          '<button type="button" data-song-sheet="close">' + (zh ? "回到聊天" : "Back to chat") + "</button>" +
+          "</div></div>";
+        document.body.appendChild(sheet);
+        function closeSheet() {
+          sheet.remove();
+          document.removeEventListener("keydown", onSheetKey, true);
+        }
+        function onSheetKey(e) {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSheet(); }
+        }
+        document.addEventListener("keydown", onSheetKey, true);
+        sheet.addEventListener("click", function (e) {
+          var btn = e.target.closest ? e.target.closest("[data-song-sheet]") : null;
+          if (e.target === sheet || (btn && btn.dataset.songSheet === "close")) { closeSheet(); return; }
+          if (!btn) return;
+          if (btn.dataset.songSheet === "copy") {
+            var link = card.link || appHref || "";
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(link).then(function () {
+                toast(zh ? "链接复制好了" : "Link copied");
+              }).catch(function () { toast(link); });
+            } else toast(link);
+          } else if (btn.dataset.songSheet === "external") {
+            /* 先存快照再放行外跳；关掉播放层，切回来直接落在聊天里。 */
+            saveChatSnapshot(true);
+            setTimeout(closeSheet, 60);
+            toast(zh ? "聊天还在，切回来接着聊" : "Chat stays open — come back anytime");
+          }
+        });
+        var xBtn = sheet.querySelector(".res-poster-sheet-x");
+        if (xBtn && xBtn.focus) { try { xBtn.focus({ preventScroll: true }); } catch (err) {} }
       }
 
       /* ---------- 同频海报（1080×1440，站内预览长按存相册） ---------- */
@@ -3423,6 +3566,7 @@
           if (jEnd) jEnd.scrollIntoView({ block: "end" });
         }
         else if (act === "send-song") sendSong(btn.dataset.name);
+        else if (act === "song-open") openSongSheet(btn.dataset.name);
         else if (act === "pick") {
           var name = btn.dataset.name, idx = draft.favorites.indexOf(name);
           if (idx >= 0) draft.favorites.splice(idx, 1);
@@ -3686,9 +3830,22 @@
         new MutationObserver(function () { lastHtml = ""; render(); })
           .observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
 
+        /* 被外链带走/整页刷新后回来：30 分钟内直接回到刚才的聊天，
+           不落在抽卡主页装作什么都没发生。 */
+        window.addEventListener("pagehide", function () { saveChatSnapshot(true); });
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "hidden") saveChatSnapshot(true);
+        });
         ensureEntries();
         ensureConnected();
-        render();
+        if (restoreChatSnapshot()) {
+          openWrap();
+          if (view === "chat" && chatLog.length) {
+            var snapEnd = colEl.querySelector('[data-role="chat-end"]');
+            if (snapEnd) snapEnd.scrollIntoView({ block: "end" });
+          }
+          toast(lang() === "zh" ? "已回到刚才的聊天" : "Back in your chat");
+        } else render();
       }
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
       else init();

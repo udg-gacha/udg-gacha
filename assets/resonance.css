@@ -1685,3 +1685,24 @@ html[lang="en"] .res-home-nav-sub { font-size: 10.5px; }
 .res-page .res-report-hint {
   margin: 8px 2px 0; font-size: 12px; line-height: 1.6; color: #a9aeb8;
 }
+
+/* 歌卡站内听（2026-12-26 闪退修复）：整行可点开播放层，不外跳 */
+.res-song.is-playable { cursor: pointer; }
+.res-song-link { font: inherit; cursor: pointer; padding: 0; }
+.res-song.is-playable:active { transform: scale(.99); }
+.res-song-sheet-work { margin-top: 4px; font-size: 14px; color: #c3c8d4; }
+.res-song-sheet-player {
+  display: block; width: 100%; height: 86px; margin-top: 14px;
+  border: 0; border-radius: 12px; background: #f4f4f6;
+}
+.res-song-sheet-actions a {
+  flex: 1.4; min-height: 52px; border-radius: 999px; cursor: pointer;
+  display: grid; place-items: center; text-decoration: none;
+  border: 1px solid transparent; padding: 0 14px;
+  background: linear-gradient(180deg,#f2f4f9,#b9bfcc); color: #0a0b0d;
+  font-size: 15px; font-weight: 600;
+}
+.res-song-sheet-actions a:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+  .res-song.is-playable:active, .res-song-sheet-actions a:active { transform: none; }
+}
