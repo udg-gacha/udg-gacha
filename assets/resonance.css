@@ -1310,7 +1310,12 @@
       /* ===== 公开版容器适配：专区是全屏层，内里与个人版同宽同排版 ===== */
       .fx-paused, .fx-paused * { animation-play-state: paused !important; }
       .udg-live-wrap { position: fixed; inset: 0; z-index: 2147483100; display: none;
-        background: #0a0908; color: var(--text); overflow-y: auto;
+        background:
+          radial-gradient(78% 42% at 50% -6%, rgba(255,255,255,.17), transparent 70%),
+          radial-gradient(58% 34% at 92% 30%, rgba(210,214,222,.09), transparent 72%),
+          radial-gradient(62% 40% at 4% 76%, rgba(255,255,255,.07), transparent 74%),
+          linear-gradient(180deg, #111216 0%, #070708 58%, #050506 100%);
+        color: var(--text); overflow-y: auto;
         overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
       .udg-live-wrap.is-open { display: block; }
       .udg-live-wrap .res-page { max-width: 576px; margin: 0 auto;
