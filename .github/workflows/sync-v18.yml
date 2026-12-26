@@ -1,0 +1,33 @@
+name: sync-v18
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace with v18 package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release download temp-v18 --pattern 'udg-gacha-v18.zip' --dir /tmp/pkg
+          mkdir -p /tmp/extracted
+          unzip -q /tmp/pkg/udg-gacha-v18.zip -d /tmp/extracted
+          echo "extracted files: $(find /tmp/extracted -type f | wc -l)"
+          find /tmp/extracted -type f | sort | head -20
+          test -f /tmp/extracted/index.html
+          test -d /tmp/extracted/assets
+          count=$((1 + $(find /tmp/extracted/assets -type f | wc -l)))
+          echo "sync file count: $count"
+          test "$count" -eq 474
+          rm -rf assets index.html
+          cp /tmp/extracted/index.html index.html
+          cp -r /tmp/extracted/assets assets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A index.html assets
+          git status --short | head -50
+          git commit -m "Sync v18 (474 files)" || echo "no changes"
+          git push
