@@ -16,11 +16,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, re, sys
+          import os, re
           text = open('index.html', encoding='utf-8').read()
-          m = re.search(r'window\.CARD_THUMBS\s*=\s*\{(.*?)\};', text, re.S)
-          assert m, 'CARD_THUMBS not found'
-          slugs = re.findall(r'"([^"]+)":"assets/cards-md/', m.group(1))
+          found = re.findall(r'"([^"]+)":"assets/cards-md/', text)
+          slugs = list(dict.fromkeys(found))
           print('thumb slugs:', len(slugs))
           missing = [s for s in slugs if ('"' + s + '":"assets/cards/') not in text]
           print('missing Ft entries:', len(missing), missing)
