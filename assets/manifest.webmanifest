@@ -1,7 +1,7 @@
 {
   "name": "UDG GACHA · 地下音乐抽卡",
   "short_name": "UDG GACHA",
-  "description": "underground music artist cards — 164 位地下音乐人，168 张卡，13 位限定金。撕开一包，翻到哪张就去网易云听哪首。",
+  "description": "underground music artist cards — 213 位地下音乐人，217 张卡，13 位限定金。撕开一包，翻到哪张就去网易云听哪首。",
   "lang": "zh-CN",
   "dir": "ltr",
   "id": "../",
@@ -20,7 +20,7 @@
     { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ],
   "screenshots": [
-    { "src": "share-poster.jpg", "sizes": "1200x630", "type": "image/jpeg", "form_factor": "wide", "label": "UDG GACHA — 164 位地下音乐人，13 位限定金" },
+    { "src": "share-poster.jpg", "sizes": "1200x630", "type": "image/jpeg", "form_factor": "wide", "label": "UDG GACHA — 213 位地下音乐人，13 位限定金" },
     { "src": "splash/iphone-1179x2556.jpg", "sizes": "1179x2556", "type": "image/jpeg", "form_factor": "narrow", "label": "UDG GACHA 启动画面" }
   ]
 }
