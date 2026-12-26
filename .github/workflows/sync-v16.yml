@@ -1,0 +1,33 @@
+name: Sync v16
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-v16.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack v16
+        run: |
+          curl -fL -o /tmp/pkg.zip "https://github.com/udg-gacha/udg-gacha/releases/download/temp-v16/udg-gacha-glass-v16.zip"
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -q /tmp/pkg.zip -d /tmp/pkg
+          count=$(find /tmp/pkg -type f | wc -l)
+          echo "files=$count"
+          test "$count" = "374"
+          test -f /tmp/pkg/index.html
+          test -f /tmp/pkg/README.md
+          test -d /tmp/pkg/assets
+      - name: Replace site files
+        run: |
+          git rm -r --quiet --ignore-unmatch index.html README.md assets
+          cp -a /tmp/pkg/. .
+          rm -f .github/workflows/sync-v16.yml
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync glass v16 (374 files)"
+          git push
