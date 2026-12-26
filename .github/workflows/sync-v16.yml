@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download and unpack v16
+      - name: Download unpack and replace v16
         run: |
           curl -fL -o /tmp/pkg.zip "https://github.com/udg-gacha/udg-gacha/releases/download/temp-v16/udg-gacha-glass-v16.zip"
           rm -rf /tmp/pkg && mkdir -p /tmp/pkg
@@ -18,13 +18,21 @@ jobs:
           count=$(find /tmp/pkg -type f | wc -l)
           echo "files=$count"
           test "$count" = "374"
-          test -f /tmp/pkg/index.html
-          test -f /tmp/pkg/README.md
-          test -d /tmp/pkg/assets
-      - name: Replace site files
-        run: |
+          find /tmp/pkg -maxdepth 3 -print | sort
+          root=/tmp/pkg
+          if [ ! -f "$root/index.html" ]; then
+            inner=$(find /tmp/pkg -mindepth 2 -maxdepth 4 -name index.html | sort | head -n 1)
+            test -n "$inner"
+            root=$(dirname "$inner")
+          fi
+          echo "root=$root"
+          test -f "$root/index.html"
+          test -d "$root/assets"
+          rootcount=$(find "$root" -type f | wc -l)
+          echo "rootfiles=$rootcount"
+          test "$rootcount" = "374"
           git rm -r --quiet --ignore-unmatch index.html README.md assets
-          cp -a /tmp/pkg/. .
+          cp -a "$root/." .
           rm -f .github/workflows/sync-v16.yml
           git add -A
           git config user.name "github-actions[bot]"
