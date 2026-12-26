@@ -1,0 +1,46 @@
+name: Temporary fix v17 Ft map
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Complete Ft map and commit
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+          text = open('index.html', encoding='utf-8').read()
+          m = re.search(r'window\.CARD_THUMBS\s*=\s*\{(.*?)\};', text, re.S)
+          assert m, 'CARD_THUMBS not found'
+          slugs = re.findall(r'"([^"]+)":"assets/cards-md/', m.group(1))
+          print('thumb slugs:', len(slugs))
+          missing = [s for s in slugs if ('"' + s + '":"assets/cards/') not in text]
+          print('missing Ft entries:', len(missing), missing)
+          assert len(missing) == 49, len(missing)
+          for s in missing:
+              p = 'assets/cards/' + s + '.jpg'
+              assert os.path.isfile(p), p
+          start = text.index('Ft={')
+          end = text.index('};', start)
+          entries = ',' + ','.join('"' + s + '":"assets/cards/' + s + '.jpg"' for s in missing)
+          text = text[:end] + entries + text[end:]
+          open('index.html', 'w', encoding='utf-8').write(text)
+          print('patched')
+          PY
+          count=$(find index.html assets -type f | wc -l)
+          echo "file count: $count"
+          test "$count" -eq 474
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --stat
+          git commit -m "Complete Ft map for 49 domestic cards"
+          git push
